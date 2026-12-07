@@ -22,7 +22,7 @@ SUNO_DATA = os.path.join(HOME, "workspace/vercel-apps/suno-explorer/assets/data.
 V45_LIST = os.path.join(HOME, "workspace/.suno-upload/v45.txt")
 PUB_LIST = os.path.join(HOME, "workspace/.suno-upload/published.txt")
 AUDIO_HOST = "https://audio.casuconsulto.click"
-SITE = "https://player-ozmos.vercel.app"  # placeholder until oz picks a subdomain
+SITE = "https://player-phi-ochre.vercel.app"  # vercel alias; custom subdomain later, oz's call
 
 UUID_RE = re.compile(r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]\.mp3$")
 
