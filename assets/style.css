@@ -1,0 +1,40 @@
+*{box-sizing:border-box}
+body{background:#050505;color:#d8ffe9;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;margin:0;padding:0 16px 96px;line-height:1.5}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;background:repeating-linear-gradient(0deg,rgba(0,255,102,.014) 0 1px,transparent 1px 4px)}
+a{color:#00e5d0;text-decoration:none}
+a:hover{color:#00ff66;text-decoration:underline}
+h1{color:#00ff66;font-size:clamp(28px,6vw,56px);margin:24px 0 4px;letter-spacing:.04em}
+h1.glitch{animation:flick 9s infinite}
+@keyframes flick{0%,93%,96%,100%{opacity:1}94%,95%{opacity:.55}}
+h2{color:#ff00c8;font-size:20px;margin:32px 0 8px;border-bottom:1px solid #222;padding-bottom:4px}
+h2 .count{color:#00e5d0;font-size:14px}
+.sub{color:#9aa79f}
+.accent{color:#ff00c8}
+.cyan{color:#00e5d0}
+.green{color:#00ff66}
+header{border-bottom:1px dashed #333;padding-bottom:16px}
+#filter{width:100%;max-width:560px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit;margin-top:16px}
+#filter:focus{outline:2px solid #00ff66}
+ul.tracks{list-style:none;margin:0;padding:0}
+ul.tracks li{padding:5px 0;border-bottom:1px solid #111}
+ul.tracks li .dur{color:#9aa79f}
+ul.tracks li .src{color:#ff00c8;font-size:12px}
+ul.tracks li a.t{color:#d8ffe9}
+ul.tracks li a.t:hover{color:#00ff66}
+.back{margin-top:20px;display:inline-block}
+audio{width:100%;max-width:640px;margin:16px 0}
+.meta{color:#9aa79f}
+.meta b{color:#d8ffe9}
+.tag{display:inline-block;border:1px solid #ff00c8;color:#ff00c8;padding:1px 8px;font-size:12px;margin-right:8px}
+.tag.cyan{border-color:#00e5d0;color:#00e5d0}
+#nowbar{position:fixed;left:0;right:0;bottom:0;background:#0a0a0a;border-top:1px solid #00e5d0;padding:10px 16px;display:flex;gap:16px;align-items:center;z-index:60}
+#nowbar .np-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d8ffe9}
+#nowbar button{background:#00ff66;color:#050505;border:0;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer}
+#nowbar button:hover{background:#00e5d0}
+#nowbar a{color:#00e5d0}
+select,input[type=number]{background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:8px 10px;font:inherit}
+table.stats{border-collapse:collapse;margin:16px 0;max-width:640px;width:100%}
+table.stats td,table.stats th{border-bottom:1px solid #222;padding:6px 8px;text-align:left}
+table.stats td.n,table.stats th.n{text-align:right;color:#00e5d0}
+.empty{border:1px dashed #333;padding:24px;margin:24px 0;color:#9aa79f;max-width:640px}
+footer{margin-top:48px;border-top:1px dashed #333;padding-top:12px;color:#9aa79f}
