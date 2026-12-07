@@ -33,4 +33,4 @@ api/ + track/ + recaps/ + manifest.json + apple-touch-icon.png + .vercel/):
 
 - the play-log POST endpoint is unauthenticated for now, same standing as
   the music explorer's notes api. a passcode gate can come later.
-- no custom subdomain yet — oz picks the name after the vercel url is live.
+- live at tunes.casuconsulto.click (oz's call, Dec 7 2026).

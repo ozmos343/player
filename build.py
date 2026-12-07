@@ -22,7 +22,7 @@ SUNO_DATA = os.path.join(HOME, "workspace/vercel-apps/suno-explorer/assets/data.
 V45_LIST = os.path.join(HOME, "workspace/.suno-upload/v45.txt")
 PUB_LIST = os.path.join(HOME, "workspace/.suno-upload/published.txt")
 AUDIO_HOST = "https://audio.casuconsulto.click"
-SITE = "https://player-phi-ochre.vercel.app"  # vercel alias; custom subdomain later, oz's call
+SITE = "https://tunes.casuconsulto.click"  # custom subdomain, oz's call Dec 7 2026
 
 UUID_RE = re.compile(r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]\.mp3$")
 
@@ -34,6 +34,10 @@ def esc(s):
 def dur(ms):
     s = int(round(ms / 1000.0))
     return f"{s // 60}:{s % 60:02d}"
+
+
+def plural(n):
+    return f"{n} track{'s' if n != 1 else ''}"
 
 
 def load_suno_files():
@@ -221,7 +225,7 @@ for a in accounts:
     )
     sections.append(
         f'<section class="group" data-group="{esc(a)}">\n'
-        f'<h2 id="{esc(a)}">{esc(a)} <span class="count">({sum(1 for t in sc if t["artist"] == a)} tracks)</span></h2>\n'
+        f'<h2 id="{esc(a)}">{esc(a)} <span class="count">({plural(sum(1 for t in sc if t["artist"] == a))})</span></h2>\n'
         f'<ul class="tracks">\n{items}\n</ul>\n</section>'
     )
 
@@ -233,7 +237,7 @@ for label, group, lst in [("suno — v45 originals", "v45-originals", su_v45),
     )
     sections.append(
         f'<section class="group" data-group="suno-{group}">\n'
-        f'<h2 id="suno-{group}">{label} <span class="count">({len(lst)} tracks)</span></h2>\n'
+        f'<h2 id="suno-{group}">{label} <span class="count">({plural(len(lst))})</span></h2>\n'
         f'<ul class="tracks">\n{items}\n</ul>\n</section>'
     )
 
