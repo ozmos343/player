@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""Build the player static site: oz's web media player.
+
+Seed (nothing else):
+- 626 SoundCloud downloads (~/workspace/vercel-apps/music/data.json)
+- 604 published Suno tracks (suno-explorer data.json + uploaded file lists)
+
+Output: one combined data.json + index + one static page per track + recaps shell.
+Run from anywhere; writes into ~/workspace/vercel-apps/player/.
+"""
+import html
+import json
+import os
+import re
+import urllib.parse
+from collections import OrderedDict
+
+HOME = os.path.expanduser("~")
+SRC = os.path.join(HOME, "workspace/vercel-apps/player")
+MUSIC_DATA = os.path.join(HOME, "workspace/vercel-apps/music/data.json")
+SUNO_DATA = os.path.join(HOME, "workspace/vercel-apps/suno-explorer/assets/data.json")
+V45_LIST = os.path.join(HOME, "workspace/.suno-upload/v45.txt")
+PUB_LIST = os.path.join(HOME, "workspace/.suno-upload/published.txt")
+AUDIO_HOST = "https://audio.casuconsulto.click"
+SITE = "https://player-ozmos.vercel.app"  # placeholder until oz picks a subdomain
+
+UUID_RE = re.compile(r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]\.mp3$")
+
+
+def esc(s):
+    return html.escape(str(s), quote=True)
+
+
+def dur(ms):
+    s = int(round(ms / 1000.0))
+    return f"{s // 60}:{s % 60:02d}"
+
+
+def load_suno_files():
+    """clip id -> (group, basename) from the uploaded file lists."""
+    out = {}
+    for path, group in [(V45_LIST, "v45-originals"), (PUB_LIST, "published")]:
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                base = os.path.basename(line)
+                m = UUID_RE.search(base)
+                assert m, f"no clip id in {base}"
+                out[m.group(1)] = (group, base)
+    return out
+
+
+# ---- combined index ----------------------------------------------------
+music = json.load(open(MUSIC_DATA))
+assert len(music) == 626, len(music)
+
+suno_raw = json.load(open(SUNO_DATA))["songs"]
+suno_pub = [s for s in suno_raw if s.get("visibility") == "public"]
+assert len(suno_pub) == 604, len(suno_pub)
+
+suno_files = load_suno_files()
+assert len(suno_files) == 604, len(suno_files)
+
+tracks = []
+for t in music:
+    tracks.append({
+        "id": f"sc:{t['sc_id']}",
+        "slug": f"sc-{t['sc_id']}",
+        "title": t["title"],
+        "artist": t["account"],
+        "duration_ms": int(t["duration_ms"]),
+        "audio_url": t["audio_url"],
+        "source": "soundcloud",
+        "suno_group": None,
+        "permalink_url": t["permalink_url"],
+    })
+
+v45_n = 0
+for s in suno_pub:
+    clip = s["id"]
+    assert clip in suno_files, f"public suno track with no uploaded mp3: {clip}"
+    group, base = suno_files[clip]
+    if group == "v45-originals":
+        v45_n += 1
+    tracks.append({
+        "id": f"suno:{clip}",
+        "slug": f"suno-{clip}",
+        "title": s["title"],
+        "artist": "suno",
+        "duration_ms": int(round(float(s["duration"]) * 1000)),
+        "audio_url": f"{AUDIO_HOST}/suno/{group}/{urllib.parse.quote(base)}",
+        "source": "suno",
+        "suno_group": group,
+        "permalink_url": f"https://suno.com/song/{clip}",
+        "created_at": s.get("created_at"),
+        "model": s.get("model"),
+    })
+assert v45_n == 71, v45_n
+assert len(tracks) == 1230, len(tracks)
+
+# order: soundcloud by account then title, suno v45 by created_at, suno published by created_at
+sc = sorted([t for t in tracks if t["source"] == "soundcloud"],
+            key=lambda t: (t["artist"].lower(), t["title"].lower()))
+su_v45 = sorted([t for t in tracks if t.get("suno_group") == "v45-originals"],
+                key=lambda t: (t.get("created_at") or "", t["title"].lower()))
+su_pub = sorted([t for t in tracks if t.get("suno_group") == "published"],
+                key=lambda t: (t.get("created_at") or "", t["title"].lower()))
+tracks = sc + su_v45 + su_pub
+
+# next/prev links follow data.json order
+for i, t in enumerate(tracks):
+    t["prev_slug"] = tracks[i - 1]["slug"] if i > 0 else None
+    t["next_slug"] = tracks[i + 1]["slug"] if i < len(tracks) - 1 else None
+
+with open(os.path.join(SRC, "data.json"), "w") as f:
+    json.dump(tracks, f, indent=1)
+    f.write("\n")
+
+ids = sorted(t["id"] for t in tracks)
+os.makedirs(os.path.join(SRC, "api/player"), exist_ok=True)
+with open(os.path.join(SRC, "api/player/_ids.js"), "w") as f:
+    f.write("// known track ids (generated from the combined index: 626 soundcloud + 604 suno).\n")
+    f.write("module.exports = new Set(" + json.dumps(ids) + ");\n")
+
+# _meta.js — id -> { title, artist, source } for the play/stats api.
+meta = {t["id"]: {"title": t["title"], "artist": t["artist"], "source": t["source"]} for t in tracks}
+with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
+    f.write("// track metadata for the play api (generated from the combined index).\n")
+    f.write("module.exports = " + json.dumps(meta) + ";\n")
+
+# ---- css ---------------------------------------------------------------
+CSS = """*{box-sizing:border-box}
+body{background:#050505;color:#d8ffe9;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;margin:0;padding:0 16px 96px;line-height:1.5}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;background:repeating-linear-gradient(0deg,rgba(0,255,102,.014) 0 1px,transparent 1px 4px)}
+a{color:#00e5d0;text-decoration:none}
+a:hover{color:#00ff66;text-decoration:underline}
+h1{color:#00ff66;font-size:clamp(28px,6vw,56px);margin:24px 0 4px;letter-spacing:.04em}
+h1.glitch{animation:flick 9s infinite}
+@keyframes flick{0%,93%,96%,100%{opacity:1}94%,95%{opacity:.55}}
+h2{color:#ff00c8;font-size:20px;margin:32px 0 8px;border-bottom:1px solid #222;padding-bottom:4px}
+h2 .count{color:#00e5d0;font-size:14px}
+.sub{color:#9aa79f}
+.accent{color:#ff00c8}
+.cyan{color:#00e5d0}
+.green{color:#00ff66}
+header{border-bottom:1px dashed #333;padding-bottom:16px}
+#filter{width:100%;max-width:560px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit;margin-top:16px}
+#filter:focus{outline:2px solid #00ff66}
+ul.tracks{list-style:none;margin:0;padding:0}
+ul.tracks li{padding:5px 0;border-bottom:1px solid #111}
+ul.tracks li .dur{color:#9aa79f}
+ul.tracks li .src{color:#ff00c8;font-size:12px}
+ul.tracks li a.t{color:#d8ffe9}
+ul.tracks li a.t:hover{color:#00ff66}
+.back{margin-top:20px;display:inline-block}
+audio{width:100%;max-width:640px;margin:16px 0}
+.meta{color:#9aa79f}
+.meta b{color:#d8ffe9}
+.tag{display:inline-block;border:1px solid #ff00c8;color:#ff00c8;padding:1px 8px;font-size:12px;margin-right:8px}
+.tag.cyan{border-color:#00e5d0;color:#00e5d0}
+#nowbar{position:fixed;left:0;right:0;bottom:0;background:#0a0a0a;border-top:1px solid #00e5d0;padding:10px 16px;display:flex;gap:16px;align-items:center;z-index:60}
+#nowbar .np-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d8ffe9}
+#nowbar button{background:#00ff66;color:#050505;border:0;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer}
+#nowbar button:hover{background:#00e5d0}
+#nowbar a{color:#00e5d0}
+select,input[type=number]{background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:8px 10px;font:inherit}
+table.stats{border-collapse:collapse;margin:16px 0;max-width:640px;width:100%}
+table.stats td,table.stats th{border-bottom:1px solid #222;padding:6px 8px;text-align:left}
+table.stats td.n,table.stats th.n{text-align:right;color:#00e5d0}
+.empty{border:1px dashed #333;padding:24px;margin:24px 0;color:#9aa79f;max-width:640px}
+footer{margin-top:48px;border-top:1px dashed #333;padding-top:12px;color:#9aa79f}
+"""
+os.makedirs(os.path.join(SRC, "assets"), exist_ok=True)
+with open(os.path.join(SRC, "assets/style.css"), "w") as f:
+    f.write(CSS)
+
+# ---- shared head -------------------------------------------------------
+def head(title, desc, url, og_img):
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{esc(title)}</title>
+<meta name="description" content="{esc(desc)}" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="{esc(url)}" />
+<meta property="og:site_name" content="player — oz's music, counted" />
+<meta property="og:title" content="{esc(title)}" />
+<meta property="og:description" content="{esc(desc)}" />
+<meta property="og:image" content="{esc(og_img)}" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="{esc(title)}" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="{esc(title)}" />
+<meta name="twitter:description" content="{esc(desc)}" />
+<meta name="twitter:image" content="{esc(og_img)}" />
+<meta name="theme-color" content="#050505" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="player" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/manifest.json" />
+<link rel="stylesheet" href="/assets/style.css" />
+<link rel="icon" href="/apple-touch-icon.png" />
+</head>
+"""
+
+OG = SITE + "/assets/og-image.png"
+
+# ---- index -------------------------------------------------------------
+accounts = sorted({t["artist"] for t in sc})
+sections = []
+for a in accounts:
+    items = "\n".join(
+        f'<li data-title="{esc(t["title"].lower())} {esc(a.lower())}"><a class="t" href="/track/{t["slug"]}/">{esc(t["title"])}</a> <span class="dur">[{dur(t["duration_ms"])}]</span> <span class="src">soundcloud</span></li>'
+        for t in sc if t["artist"] == a
+    )
+    sections.append(
+        f'<section class="group" data-group="{esc(a)}">\n'
+        f'<h2 id="{esc(a)}">{esc(a)} <span class="count">({sum(1 for t in sc if t["artist"] == a)} tracks)</span></h2>\n'
+        f'<ul class="tracks">\n{items}\n</ul>\n</section>'
+    )
+
+for label, group, lst in [("suno — v45 originals", "v45-originals", su_v45),
+                          ("suno — published", "published", su_pub)]:
+    items = "\n".join(
+        f'<li data-title="{esc(t["title"].lower())} suno"><a class="t" href="/track/{t["slug"]}/">{esc(t["title"])}</a> <span class="dur">[{dur(t["duration_ms"])}]</span> <span class="src">suno</span></li>'
+        for t in lst
+    )
+    sections.append(
+        f'<section class="group" data-group="suno-{group}">\n'
+        f'<h2 id="suno-{group}">{label} <span class="count">({len(lst)} tracks)</span></h2>\n'
+        f'<ul class="tracks">\n{items}\n</ul>\n</section>'
+    )
+
+index_desc = "player — oz's own music, every play counted. 626 soundcloud tracks and 604 published suno tracks, with year-end recaps."
+index_html = head("player — oz's music, counted", index_desc, SITE + "/", OG) + f"""<body>
+<header>
+<h1 class="glitch">player<span class="accent">_</span></h1>
+<p class="sub">oz's own music, every play counted.<br/>
+1230 tracks &middot; 626 soundcloud &middot; 604 suno &middot; <a href="/recaps/">recaps</a> &middot; <span class="cyan">a play counts after 30 seconds</span></p>
+<input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
+</header>
+<main>
+{''.join(sections)}
+</main>
+<footer>
+<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/data.json">data.json</a> &middot; <a href="/recaps/">recaps</a></p>
+</footer>
+<script>
+(function(){{
+  var f=document.getElementById('filter');
+  f.addEventListener('input',function(){{
+    var q=f.value.trim().toLowerCase();
+    document.querySelectorAll('section.group').forEach(function(sec){{
+      var hit=false;
+      sec.querySelectorAll('li').forEach(function(li){{
+        var show=!q || li.getAttribute('data-title').indexOf(q)>-1;
+        li.style.display=show?'':'none'; if(show) hit=true;
+      }});
+      sec.style.display=hit?'':'none';
+    }});
+  }});
+}})();
+</script>
+</body>
+</html>
+"""
+with open(os.path.join(SRC, "index.html"), "w") as f:
+    f.write(index_html)
+
+# ---- recaps shell ------------------------------------------------------
+recaps_html = head("recaps — player", "year-end recaps: top tracks, top artists, total plays and minutes.", SITE + "/recaps/", OG) + """<body>
+<a class="back" href="/">&larr; library</a>
+<h1>recaps<span class="accent">_</span></h1>
+<p class="sub">every play, counted. pick a year.</p>
+<p>
+<label for="year">year</label>
+<select id="year">
+<option value="2026" selected>2026</option>
+<option value="all">all time</option>
+</select>
+</p>
+<div id="stats"><p class="sub">loading&hellip;</p></div>
+<script src="/assets/recaps.js"></script>
+</body>
+</html>
+"""
+os.makedirs(os.path.join(SRC, "recaps"), exist_ok=True)
+with open(os.path.join(SRC, "recaps/index.html"), "w") as f:
+    f.write(recaps_html)
+
+# ---- track pages -------------------------------------------------------
+for t in tracks:
+    d = os.path.join(SRC, "track", t["slug"])
+    os.makedirs(d, exist_ok=True)
+    src_tag = "soundcloud" if t["source"] == "soundcloud" else f"suno / {t['suno_group']}"
+    prev_link = f'<a href="/track/{t["prev_slug"]}/">&larr; prev</a>' if t["prev_slug"] else '<span class="sub">&larr; prev</span>'
+    next_link = f'<a href="/track/{t["next_slug"]}/">next &rarr;</a>' if t["next_slug"] else '<span class="sub">next &rarr;</span>'
+    desc = f"{t['title']} — {t['artist']}. {dur(t['duration_ms'])}. {src_tag}."
+    page = head(
+        f"{t['title']} — {t['artist']} | player",
+        desc,
+        f"{SITE}/track/{t['slug']}/",
+        OG,
+    ) + f"""<body data-track-id="{esc(t['id'])}" data-duration-ms="{t['duration_ms']}">
+<a class="back" href="/">&larr; library</a> &middot; <a href="/recaps/">recaps</a>
+<h1>{esc(t['title'])}</h1>
+<p class="meta"><span class="tag">{esc(src_tag)}</span> artist <b>{esc(t['artist'])}</b> &middot; duration <b>{dur(t['duration_ms'])}</b> &middot; <a href="{esc(t['permalink_url'])}">{"soundcloud permalink" if t['source'] == 'soundcloud' else 'suno page'}</a></p>
+<audio id="player" controls preload="metadata" src="{esc(t['audio_url'])}"></audio>
+<p class="meta"><a href="{esc(t['audio_url'])}">download / open the mp3 directly</a></p>
+<p class="sub" id="play-note">a play counts once you pass 30 seconds{" (or reach the end, for tracks under 30 seconds)" if t['duration_ms'] < 30000 else ""}.</p>
+<div id="nowbar">
+<button id="pp" type="button">play</button>
+<span class="np-title">{esc(t['title'])} — {esc(t['artist'])}</span>
+<span>{prev_link}</span>
+<span>{next_link}</span>
+</div>
+<script src="/assets/player.js"></script>
+</body>
+</html>
+"""
+    with open(os.path.join(d, "index.html"), "w") as f:
+        f.write(page)
+
+print(f"built: {len(tracks)} tracks ({len(sc)} soundcloud, {len(su_v45)} suno v45, {len(su_pub)} suno published)")
+print("files:", sum(len(fs) for _, _, fs in os.walk(SRC)))
