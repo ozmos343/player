@@ -3,7 +3,7 @@
 web media player for oz's own music. every play tracked, year-end recaps.
 
 - library seed: 626 soundcloud tracks (on ec2 at audio.casuconsulto.click)
-  + 604 published suno tracks (also on ec2, split suno/v45-originals + suno/published)
+  + 605 published suno tracks (also on ec2, split suno/v45-originals + suno/published)
 - no videos, no unpublished suno, no drive files, no gemini descriptions
 - a play counts after 30 seconds (or at the end, for tracks under 30s)
 - play log lives in the shared hardchats-kv store under the `player:` prefix

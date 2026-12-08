@@ -8,6 +8,11 @@ h1.glitch{animation:flick 9s infinite}
 @keyframes flick{0%,93%,96%,100%{opacity:1}94%,95%{opacity:.55}}
 h2{color:#ff00c8;font-size:20px;margin:32px 0 8px;border-bottom:1px solid #222;padding-bottom:4px}
 h2 .count{color:#00e5d0;font-size:14px}
+details.group summary.ghead{color:#ff00c8;font-size:20px;margin:32px 0 8px;border-bottom:1px solid #222;padding-bottom:4px;cursor:pointer;list-style:none}
+details.group summary.ghead::-webkit-details-marker{display:none}
+details.group summary.ghead::before{content:"▸  ";color:#00e5d0}
+details.group[open] summary.ghead::before{content:"▾  ";color:#00e5d0}
+details.group summary.ghead .count{color:#00e5d0;font-size:14px}
 .sub{color:#9aa79f}
 .accent{color:#ff00c8}
 .cyan{color:#00e5d0}

@@ -3,7 +3,7 @@
 
 Seed (nothing else):
 - 626 SoundCloud downloads (~/workspace/vercel-apps/music/data.json)
-- 604 published Suno tracks (suno-explorer data.json + uploaded file lists)
+- 605 published Suno tracks (suno-explorer data.json + uploaded file lists)
 
 Output: one combined data.json + index + one static page per track + recaps shell.
 Run from anywhere; writes into ~/workspace/vercel-apps/player/.
@@ -62,10 +62,10 @@ assert len(music) == 626, len(music)
 
 suno_raw = json.load(open(SUNO_DATA))["songs"]
 suno_pub = [s for s in suno_raw if s.get("visibility") == "public"]
-assert len(suno_pub) == 604, len(suno_pub)
+assert len(suno_pub) == 605, len(suno_pub)
 
 suno_files = load_suno_files()
-assert len(suno_files) == 604, len(suno_files)
+assert len(suno_files) == 605, len(suno_files)
 
 tracks = []
 for t in music:
@@ -102,15 +102,17 @@ for s in suno_pub:
         "model": s.get("model"),
     })
 assert v45_n == 71, v45_n
-assert len(tracks) == 1230, len(tracks)
+assert len(tracks) == 1231, len(tracks)
 
-# order: soundcloud by account then title, suno v45 by created_at, suno published by created_at
+# order: soundcloud by account then title, suno newest first (reverse chronological)
 sc = sorted([t for t in tracks if t["source"] == "soundcloud"],
             key=lambda t: (t["artist"].lower(), t["title"].lower()))
-su_v45 = sorted([t for t in tracks if t.get("suno_group") == "v45-originals"],
-                key=lambda t: (t.get("created_at") or "", t["title"].lower()))
-su_pub = sorted([t for t in tracks if t.get("suno_group") == "published"],
-                key=lambda t: (t.get("created_at") or "", t["title"].lower()))
+su_v45 = sorted(sorted([t for t in tracks if t.get("suno_group") == "v45-originals"],
+                       key=lambda t: t["title"].lower()),
+                key=lambda t: t.get("created_at") or "", reverse=True)
+su_pub = sorted(sorted([t for t in tracks if t.get("suno_group") == "published"],
+                       key=lambda t: t["title"].lower()),
+                key=lambda t: t.get("created_at") or "", reverse=True)
 tracks = sc + su_v45 + su_pub
 
 # next/prev links follow data.json order
@@ -125,7 +127,7 @@ with open(os.path.join(SRC, "data.json"), "w") as f:
 ids = sorted(t["id"] for t in tracks)
 os.makedirs(os.path.join(SRC, "api/player"), exist_ok=True)
 with open(os.path.join(SRC, "api/player/_ids.js"), "w") as f:
-    f.write("// known track ids (generated from the combined index: 626 soundcloud + 604 suno).\n")
+    f.write("// known track ids (generated from the combined index: 626 soundcloud + 605 suno).\n")
     f.write("module.exports = new Set(" + json.dumps(ids) + ");\n")
 
 # _meta.js — id -> { title, artist, source } for the play/stats api.
@@ -145,6 +147,11 @@ h1.glitch{animation:flick 9s infinite}
 @keyframes flick{0%,93%,96%,100%{opacity:1}94%,95%{opacity:.55}}
 h2{color:#ff00c8;font-size:20px;margin:32px 0 8px;border-bottom:1px solid #222;padding-bottom:4px}
 h2 .count{color:#00e5d0;font-size:14px}
+details.group summary.ghead{color:#ff00c8;font-size:20px;margin:32px 0 8px;border-bottom:1px solid #222;padding-bottom:4px;cursor:pointer;list-style:none}
+details.group summary.ghead::-webkit-details-marker{display:none}
+details.group summary.ghead::before{content:"▸  ";color:#00e5d0}
+details.group[open] summary.ghead::before{content:"▾  ";color:#00e5d0}
+details.group summary.ghead .count{color:#00e5d0;font-size:14px}
 .sub{color:#9aa79f}
 .accent{color:#ff00c8}
 .cyan{color:#00e5d0}
@@ -224,9 +231,9 @@ for a in accounts:
         for t in sc if t["artist"] == a
     )
     sections.append(
-        f'<section class="group" data-group="{esc(a)}">\n'
-        f'<h2 id="{esc(a)}">{esc(a)} <span class="count">({plural(sum(1 for t in sc if t["artist"] == a))})</span></h2>\n'
-        f'<ul class="tracks">\n{items}\n</ul>\n</section>'
+        f'<details class="group" data-group="{esc(a)}" id="{esc(a)}">\n'
+        f'<summary class="ghead">{esc(a)} <span class="count">({plural(sum(1 for t in sc if t["artist"] == a))})</span></summary>\n'
+        f'<ul class="tracks">\n{items}\n</ul>\n</details>'
     )
 
 for label, group, lst in [("suno — v45 originals", "v45-originals", su_v45),
@@ -236,17 +243,17 @@ for label, group, lst in [("suno — v45 originals", "v45-originals", su_v45),
         for t in lst
     )
     sections.append(
-        f'<section class="group" data-group="suno-{group}">\n'
-        f'<h2 id="suno-{group}">{label} <span class="count">({plural(len(lst))})</span></h2>\n'
-        f'<ul class="tracks">\n{items}\n</ul>\n</section>'
+        f'<details class="group" data-group="suno-{group}" id="suno-{group}">\n'
+        f'<summary class="ghead">{label} <span class="count">({plural(len(lst))})</span></summary>\n'
+        f'<ul class="tracks">\n{items}\n</ul>\n</details>'
     )
 
-index_desc = "player — oz's own music, every play counted. 626 soundcloud tracks and 604 published suno tracks, with year-end recaps."
+index_desc = "player — oz's own music, every play counted. 626 soundcloud tracks and 605 published suno tracks, with year-end recaps."
 index_html = head("player — oz's music, counted", index_desc, SITE + "/", OG) + f"""<body>
 <header>
 <h1 class="glitch">player<span class="accent">_</span></h1>
 <p class="sub">oz's own music, every play counted.<br/>
-1230 tracks &middot; 626 soundcloud &middot; 604 suno &middot; <a href="/recaps/">recaps</a> &middot; <span class="cyan">a play counts after 30 seconds</span></p>
+1231 tracks &middot; 626 soundcloud &middot; 605 suno &middot; <a href="/recaps/">recaps</a> &middot; <span class="cyan">a play counts after 30 seconds</span> &middot; tap a group to open it</p>
 <input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
 </header>
 <main>
@@ -260,13 +267,14 @@ index_html = head("player — oz's music, counted", index_desc, SITE + "/", OG) 
   var f=document.getElementById('filter');
   f.addEventListener('input',function(){{
     var q=f.value.trim().toLowerCase();
-    document.querySelectorAll('section.group').forEach(function(sec){{
+    document.querySelectorAll('details.group').forEach(function(sec){{
       var hit=false;
       sec.querySelectorAll('li').forEach(function(li){{
         var show=!q || li.getAttribute('data-title').indexOf(q)>-1;
         li.style.display=show?'':'none'; if(show) hit=true;
       }});
       sec.style.display=hit?'':'none';
+      sec.open=!!q && hit;
     }});
   }});
 }})();
