@@ -9,12 +9,54 @@ web media player for oz's own music. every play tracked, year-end recaps.
   track, for tracks under 30s) — seeking past 30 seconds does not count.
   the play event sends only the seconds not already reported as listen
   deltas, so listen time is never double-counted.
-- inline player on the index: tap a track to play it right there, no new
-  page. the queue is that track plus everything after it in the current
-  visible list order (filtered order, when a filter is on); auto-advance
-  on track end; up-next panel shows the queue with remove / move up / move
-  down; prev restarts the track when more than ~3s in, otherwise goes back.
-  track pages stay as permalinks and the no-js fallback.
+- inline player on the index: tap a track row to play it right there, no
+  new page. rows are full-width table rows (title, source, duration) and
+  the whole row is the tap target; track pages stay as permalinks and the
+  no-js fallback, and taps during playback never navigate away.
+- tap settings (on the index, saved in localstorage on the device):
+  tap action — play here (queue = tapped track + visible list after it),
+  add to queue &amp; play (append to the end, jump to it, play now),
+  replace queue &amp; play (queue = just that song); plus a toggle to open
+  the full-screen player whenever a song starts.
+- full-screen player: an overlay, not a page — big title and glitch art
+  panel, big seek bar, prev/play/next plus shuffle and repeat, the queue
+  listed below (tap to jump), share button. opens by tapping the
+  now-playing bar or automatically when the toggle above is on; close
+  returns to the list, music keeps playing. media session is wired up, so
+  the track shows in ios control center / lock screen. shuffle keeps the
+  current track first and shuffles the rest; repeat cycles off → all → one.
+- long-press a row (~500ms, or right-click on desktop) for a context
+  menu: play now, play next, add to queue, add to playlist, share to
+  tacitus · remix on suno, copy track link, select.
+- multi-select: the select button enters it; tap rows to pick several; a
+  bottom bar offers play (queue = selection in order), add to queue
+  (append the selection), add to playlist (all at once), cancel.
+- lazy reveal: opening a group renders the first 50 rows and loads more
+  as you scroll. progressive enhancement only — the static html still
+  ships every row (no-js rule), so the win is scroll smoothness for the
+  534-track group, not download size.
+- artist pages: /artists/ lists all 29 artists; /artist/&lt;slug&gt;/ has
+  that artist's tracks with the same rows, tap behavior and inline play.
+- share to tacitus · remix on suno (long-press menu + full-screen
+  player): opens the native share sheet with pre-populated text, or
+  copies it to the clipboard with a toast when sharing is unavailable.
+  text is `remix this track on Suno: &lt;title&gt; — &lt;track url&gt;`,
+  plus `(on Suno: https://suno.com/song/&lt;clip&gt;)` for soundcloud
+  tracks matched to a suno clip, or `(not on Suno yet)` for unmatched
+  ones. whether a track is "on suno" comes from a build-time match
+  (below), not from the source field alone.
+- suno match (build-time only, no live suno calls at runtime): each
+  soundcloud track is joined to ~/workspace/suno/ozmos.db (table
+  suno_songs) on equal normalized titles (lowercase, alphanumeric only,
+  unicode-aware) and durations within 3 seconds; closest duration wins,
+  ties match nothing. matched tracks get a `suno_clip_id` in data.json,
+  an "on suno" marker on their row, and a suno link on their track page.
+  last build: 64 of 626 soundcloud tracks matched (all 64 are
+  upload/upload clips in the db), 9 ambiguous skipped; the db held 2,898
+  songs (429 uploads), newest 2026-12-08T19:23:34Z. note: the db lags the
+  very newest uploads — the "my song 41" clip (865697f0-...) was not in
+  it at build time, so a rebuild after the db syncs is needed for it to
+  be flagged.
 - playlists: named, stored server-side in the same kv store. create one
   from the index, tap + on any track to add it, play loads the playlist
   as the queue in order.
@@ -34,14 +76,17 @@ web media player for oz's own music. every play tracked, year-end recaps.
 python3 build.py
 ```
 
-regenerates `data.json`, `index.html`, `recaps/index.html` and all
-`track/<slug>/` pages from the two source indexes. api/player/_meta.js and
-api/player/_ids.js are generated too — do not hand-edit them.
+regenerates `data.json`, `index.html`, `recaps/index.html`, all
+`track/<slug>/` pages, all `artist/<slug>/` pages and `artists/index.html`
+from the two source indexes, plus the suno db match (see above).
+api/player/_meta.js and api/player/_ids.js are generated too — do not
+hand-edit them.
 
 ## deploy
 
 real vercel cli from a clean temp dir (index.html + data.json + assets/ +
-api/ + track/ + recaps/ + manifest.json + apple-touch-icon.png + .vercel/),
+api/ + track/ + recaps/ + artist/ + artists/ + manifest.json +
+apple-touch-icon.png + .vercel/),
 always with --archive=tgz (the plain multi-file upload hit vercel's
 free-tier api-upload-free rate limit in Dec 2026):
 
