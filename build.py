@@ -356,6 +356,12 @@ body.selecting #toast{bottom:152px}
 .artist-list{list-style:none;margin:0;padding:0}
 .artist-list li{padding:8px 0;border-bottom:1px solid #111;display:flex;gap:10px;align-items:baseline}
 .artist-list li .count{color:#00e5d0;font-size:14px}
+/* artist rows on the index: the whole row is the link to the artist page */
+ul.artist-rows{list-style:none;margin:0;padding:0}
+ul.artist-rows li{padding:0;border-bottom:1px solid #111}
+ul.artist-rows li a{display:flex;gap:10px;align-items:baseline;padding:8px 4px;color:#d8ffe9}
+ul.artist-rows li a:hover{color:#00ff66;text-decoration:none}
+ul.artist-rows li a .count{color:#00e5d0;font-size:14px}
 """
 os.makedirs(os.path.join(SRC, "assets"), exist_ok=True)
 with open(os.path.join(SRC, "assets/style.css"), "w") as f:
@@ -402,8 +408,8 @@ def track_li(t, search_extra, show_artist=False):
     # the track registry is built from the list, no extra fetch needed.
     # data-suno-clip marks a track that is on suno — every suno track, and
     # soundcloud tracks matched to a suno clip at build time.
-    # show_artist puts the artist name in the row (the flat soundcloud
-    # list on the index has no group header to carry it).
+    # show_artist puts the artist name in the row (the flat list on
+    # /files/ has no group header to carry it).
     src = "soundcloud" if t["source"] == "soundcloud" else "suno"
     clip = t.get("suno_clip_id") or (t["id"][5:] if t["source"] == "suno" else "")
     suno_attr = f' data-suno-clip="{esc(clip)}"' if clip else ""
@@ -430,14 +436,20 @@ artist_names = sorted({t["artist"] for t in sc}) + ["suno"]
 artist_slug = {a: slugify(a) for a in artist_names}
 assert len(set(artist_slug.values())) == len(artist_slug), "artist slug collision"
 
+accounts = sorted({t["artist"] for t in sc})
+artist_tracks = {}
+for a in accounts:
+    artist_tracks[a] = [t for t in sc if t["artist"] == a]
+artist_tracks["suno"] = su_v45 + su_pub
+
 
 # ---- shared nav --------------------------------------------------------
-# files · artists · queue · settings · recaps. the queue item points at
-# /#queue: on pages with the player it opens the queue view in place
-# (index-player.js intercepts it); anywhere else it takes you to the
-# library, which opens the queue view from the hash on load.
+# library · files · artists · queue · settings · recaps. the queue item
+# points at /#queue: on pages with the player it opens the queue view in
+# place (index-player.js intercepts it); anywhere else it takes you to
+# the library, which opens the queue view from the hash on load.
 def nav_row():
-    return ('<nav class="nav"><a href="/">files</a> &middot; <a href="/artists/">artists</a> &middot; '
+    return ('<nav class="nav"><a href="/">library</a> &middot; <a href="/files/">files</a> &middot; <a href="/artists/">artists</a> &middot; '
             '<a href="/#queue" id="nav-queue">queue</a> &middot; <a href="/settings/">settings</a> &middot; '
             '<a href="/recaps/">recaps</a></nav>')
 
@@ -521,18 +533,19 @@ def player_chrome():
 """
 
 
-# the index is the files view: soundcloud is one flat list (all 626,
-# account-then-title, lazy-revealed 50 at a time), with the artist name
-# in each row — no artist groups, no artist-page links. the artists view
-# is /artists/; the suno groups stay (a collection split, not artists).
+# the index lists the soundcloud artists as link rows: tap an artist
+# and you go to their page — the rows do not expand, do not list songs
+# inline, and have no separate "artist page" link (the row itself is the
+# link). the suno groups stay (a collection split, not artists). the flat
+# list of all tracks lives on /files/ now.
 sections = []
-sc_items = "\n".join(
-    track_li(t, t["artist"], show_artist=True)
-    for t in sc
+sc_rows = "\n".join(
+    f'<li data-title="{esc(a.lower())}"><a href="/artist/{artist_slug[a]}/">{esc(a)} <span class="count">({plural(len(artist_tracks[a]))})</span></a></li>'
+    for a in accounts
 )
 sections.append(
-    f'<h2>soundcloud <span class="count">(626 tracks)</span></h2>\n'
-    f'<ul class="tracks">\n{sc_items}\n</ul>'
+    f'<div id="sc-artists">\n<h2>soundcloud <span class="count">(626 tracks)</span></h2>\n'
+    f'<ul class="artist-rows">\n{sc_rows}\n</ul>\n</div>'
 )
 
 for label, group, lst in [("suno — v45 originals", "v45-originals", su_v45),
@@ -552,7 +565,7 @@ index_html = head("player — oz's music, counted", index_desc, SITE + "/", OG) 
 <header>
 <h1 class="glitch">player<span class="accent">_</span></h1>
 <p class="sub">oz's own music, every play counted.<br/>
-1231 tracks &middot; 626 soundcloud &middot; 605 suno &middot; <a href="/recaps/">recaps</a> &middot; <a href="/artists/">artists</a> &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap a group to open it &middot; tap a track to play it here</p>
+1231 tracks &middot; 626 soundcloud &middot; 605 suno &middot; <a href="/recaps/">recaps</a> &middot; <a href="/artists/">artists</a> &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap an artist to visit their page &middot; tap a group to open it &middot; tap a track to play it here</p>
 <input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
 </header>
 {player_chrome()}
@@ -568,13 +581,42 @@ index_html = head("player — oz's music, counted", index_desc, SITE + "/", OG) 
 with open(os.path.join(SRC, "index.html"), "w") as f:
     f.write(index_html)
 
-# ---- artist pages ------------------------------------------------------
-accounts = sorted({t["artist"] for t in sc})
-artist_tracks = {}
-for a in accounts:
-    artist_tracks[a] = [t for t in sc if t["artist"] == a]
-artist_tracks["suno"] = su_v45 + su_pub
+# ---- files page --------------------------------------------------------
+# the flat list of every track, in data.json order — the view for just
+# the files. same chrome as the index (nav, now-bar, full-screen player,
+# queue view, context menu, multi-select), same table rows, same inline
+# play. the flat soundcloud list that used to sit on the index lives
+# here now, as one list with all 1231 tracks.
+files_items = "\n".join(
+    track_li(t, t["artist"] if t["source"] == "soundcloud" else "suno", show_artist=True)
+    for t in tracks
+)
+files_desc = "every track in one flat list — 1231 tracks, tap one to play it here."
+files_html = head("files — player", files_desc, SITE + "/files/", OG) + f"""<body>
+<header>
+<h1 class="glitch">files<span class="accent">_</span></h1>
+<p class="sub">every track in one list, in library order.<br/>
+1231 tracks &middot; 626 soundcloud &middot; 605 suno &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap a track to play it here</p>
+<input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
+</header>
+{player_chrome()}
+<main>
+<ul class="tracks">
+{files_items}
+</ul>
+</main>
+<footer>
+<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a> &middot; <a href="/artists/">artists</a></p>
+</footer>
+</body>
+</html>
+"""
+os.makedirs(os.path.join(SRC, "files"), exist_ok=True)
+with open(os.path.join(SRC, "files/index.html"), "w") as f:
+    f.write(files_html)
+print("files: 1231 tracks in one flat list")
 
+# ---- artist pages ------------------------------------------------------
 for artist, lst in artist_tracks.items():
     slug = artist_slug[artist]
     d = os.path.join(SRC, "artist", slug)

@@ -798,6 +798,18 @@
   // ---- lazy reveal (progressive enhancement only) --------------------------
   // the static html still ships every row (no-js rule) — paging only keeps
   // the rendered rows small so big groups scroll smoothly.
+  //
+  // the only trigger used to be a single IntersectionObserver on the
+  // sentinel. that works for groups (observed on toggle, in a settled
+  // layout) but proved unreliable for flat lists observed at load on
+  // ios safari: the observer can miss the intersection entirely and,
+  // with no other trigger, rows past 50 never appear. so there is a
+  // second trigger now — a passive scroll/resize check that looks at
+  // where the sentinel actually sits (getBoundingClientRect) and
+  // reveals more when it is near the viewport. either trigger works;
+  // both call revealMore. this also covers a browser with no
+  // IntersectionObserver at all, where paging used to hide rows with
+  // nothing able to reveal them.
   var PAGE_SIZE = 50;
   var pgObserver = null;
   if ('IntersectionObserver' in window) {
@@ -807,6 +819,31 @@
       });
     }, { rootMargin: '400px' });
   }
+  var pgTicking = false;
+  function checkSentinels() {
+    pgTicking = false;
+    var vh = window.innerHeight || 0;
+    document.querySelectorAll('li.pg-sentinel').forEach(function (sent) {
+      var ul = sent.parentNode;
+      if (!ul) return;
+      var guard = 0;
+      while (guard++ < 40) {
+        var r = sent.getBoundingClientRect();
+        if (r.top >= vh + 800 || r.bottom <= -800) break;
+        if (!ul.querySelectorAll(':scope > li.pg-hidden').length) break;
+        revealMore(ul);
+        if (!sent.parentNode) break; // sentinel removed: list exhausted
+      }
+    });
+  }
+  function scheduleSentinelCheck() {
+    if (pgTicking) return;
+    pgTicking = true;
+    if ('requestAnimationFrame' in window) requestAnimationFrame(checkSentinels);
+    else setTimeout(checkSentinels, 0);
+  }
+  window.addEventListener('scroll', scheduleSentinelCheck, { passive: true });
+  window.addEventListener('resize', scheduleSentinelCheck);
   function ulRows(ul) {
     return Array.prototype.filter.call(ul.children, function (el) {
       return el.tagName === 'LI' && !el.classList.contains('pg-sentinel');
@@ -828,6 +865,10 @@
       ul.appendChild(sent);
     }
     if (pgObserver) pgObserver.observe(sent);
+    // if the sentinel is already near the viewport (tall screen, short
+    // list), reveal now instead of waiting for a scroll that may never
+    // come — the scroll check is the fallback for the observer.
+    scheduleSentinelCheck();
   }
   function clearPaging(ul) {
     if (!ul) return;
@@ -867,6 +908,17 @@
       }
       if (q) clearPaging(ul); // filtered: show every match
       else if (!sec || sec.open) applyPaging(ul);
+    });
+    // artist rows on the index (ul.artist-rows): filter by artist name.
+    document.querySelectorAll('ul.artist-rows').forEach(function (ul) {
+      var hit = false;
+      ulRows(ul).forEach(function (li) {
+        var show = !q || (li.getAttribute('data-title') || '').indexOf(q) > -1;
+        li.style.display = show ? '' : 'none';
+        if (show) hit = true;
+      });
+      var wrap = ul.closest('#sc-artists');
+      if (wrap) wrap.style.display = (!q || hit) ? '' : 'none';
     });
   }
   if (filterInput) filterInput.addEventListener('input', applyFilter);

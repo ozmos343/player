@@ -159,3 +159,9 @@ body.selecting #toast{bottom:152px}
 .artist-list{list-style:none;margin:0;padding:0}
 .artist-list li{padding:8px 0;border-bottom:1px solid #111;display:flex;gap:10px;align-items:baseline}
 .artist-list li .count{color:#00e5d0;font-size:14px}
+/* artist rows on the index: the whole row is the link to the artist page */
+ul.artist-rows{list-style:none;margin:0;padding:0}
+ul.artist-rows li{padding:0;border-bottom:1px solid #111}
+ul.artist-rows li a{display:flex;gap:10px;align-items:baseline;padding:8px 4px;color:#d8ffe9}
+ul.artist-rows li a:hover{color:#00ff66;text-decoration:none}
+ul.artist-rows li a .count{color:#00e5d0;font-size:14px}
