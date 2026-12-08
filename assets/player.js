@@ -69,11 +69,14 @@
   function logPlay() {
     if (logged || !trackId) return;
     logged = true;
+    // send only the seconds not already reported as listen deltas, so the
+    // play event never double-counts time the server already has.
+    var delta = Math.round(listened) - reported;
     reported = Math.round(listened);
     fetch('/api/player/play', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ track_id: trackId, listened_seconds: reported }),
+      body: JSON.stringify({ track_id: trackId, listened_seconds: delta }),
     }).catch(function () {});
   }
 
