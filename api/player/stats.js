@@ -33,22 +33,27 @@ module.exports = async (req, res) => {
   }
 
   let totalSeconds = 0;
+  let totalPlays = 0;
   const trackMap = new Map();
   const artistMap = new Map();
   const sourceMap = {};
   const dayMap = new Map();
   for (const ev of events) {
+    // listen deltas (type 'listen') add seconds but never count as plays;
+    // events with no type are the original play events.
+    const isPlay = !ev.type || ev.type === 'play';
     const sec = Number(ev.listened_seconds) || 0;
     totalSeconds += sec;
+    if (isPlay) totalPlays += 1;
     const t = trackMap.get(ev.track_id) || { track_id: ev.track_id, title: ev.title || ev.track_id, artist: ev.artist || '', source: ev.source || '', plays: 0, seconds: 0 };
-    t.plays += 1; t.seconds += sec; trackMap.set(ev.track_id, t);
+    if (isPlay) t.plays += 1; t.seconds += sec; trackMap.set(ev.track_id, t);
     const a = artistMap.get(ev.artist || '') || { artist: ev.artist || '', plays: 0, seconds: 0 };
-    a.plays += 1; a.seconds += sec; artistMap.set(ev.artist || '', a);
+    if (isPlay) a.plays += 1; a.seconds += sec; artistMap.set(ev.artist || '', a);
     const s = sourceMap[ev.source || ''] || { plays: 0, seconds: 0 };
-    s.plays += 1; s.seconds += sec; sourceMap[ev.source || ''] = s;
+    if (isPlay) s.plays += 1; s.seconds += sec; sourceMap[ev.source || ''] = s;
     const day = ev.ts.slice(0, 10);
     const d = dayMap.get(day) || { day, plays: 0, seconds: 0 };
-    d.plays += 1; d.seconds += sec; dayMap.set(day, d);
+    if (isPlay) d.plays += 1; d.seconds += sec; dayMap.set(day, d);
   }
   const byCount = (a, b) => b.plays - a.plays || b.seconds - a.seconds;
   const topTracks = [...trackMap.values()].sort(byCount).slice(0, 25);
@@ -58,7 +63,7 @@ module.exports = async (req, res) => {
   return lib.sendJson(res, 200, {
     ok: true,
     year,
-    total_plays: events.length,
+    total_plays: totalPlays,
     total_seconds: Math.round(totalSeconds),
     distinct_tracks: trackMap.size,
     top_tracks: topTracks,

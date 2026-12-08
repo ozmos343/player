@@ -8,7 +8,10 @@
 //   KV_REST_API_URL / UPSTASH_REDIS_REST_URL
 //   KV_REST_API_TOKEN / UPSTASH_REDIS_REST_TOKEN
 // kv keys (shared hardchats-kv store, player: prefix):
-//   player:plays — list of json play events, newest first (LPUSH)
+//   player:plays — list of json play + listen events, newest first (LPUSH).
+//   play events: { track_id, title, artist, source, ts, listened_seconds }
+//   (type missing or 'play'). listen events add type: 'listen' and carry a
+//   delta of seconds played since the last send; they add minutes, not plays.
 
 const MAX_BODY_BYTES = 256 * 1024;
 const PLAYS_KEY = 'player:plays';
