@@ -470,7 +470,7 @@ def player_chrome():
 <button id="sel-playlist" type="button">add to playlist</button>
 <button id="sel-cancel" type="button">cancel</button>
 </div>
-<script src="/assets/index-player.js"></script>
+<script defer src="/assets/index-player.js"></script>
 """
 
 
