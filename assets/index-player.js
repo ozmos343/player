@@ -291,10 +291,22 @@
         delBtn.textContent = 'delete';
         delBtn.className = 'danger';
         delBtn.addEventListener('click', function () {
-          if (window.confirm('delete playlist "' + p.name + '"?')) {
+          // two-step inline confirm: window.confirm is suppressed in
+          // some browsers/webviews (the delete silently did nothing),
+          // so the button arms itself instead of asking the browser.
+          if (delBtn.getAttribute('data-armed')) {
             fetch('/api/player/playlist?id=' + encodeURIComponent(p.id), { method: 'DELETE' })
               .then(function () { renderPlaylists(); });
+            return;
           }
+          delBtn.setAttribute('data-armed', '1');
+          delBtn.textContent = 'confirm delete?';
+          setTimeout(function () {
+            if (delBtn.parentNode) {
+              delBtn.removeAttribute('data-armed');
+              delBtn.textContent = 'delete';
+            }
+          }, 5000);
         });
         li.appendChild(name);
         li.appendChild(playBtn);
@@ -361,7 +373,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id: p.id, action: 'add', track_id: trackId }),
-          }).then(function () { closeChooser(); });
+          }).then(function () { closeChooser(); renderPlaylists(); });
         });
         li.appendChild(b);
         ul.appendChild(li);
@@ -385,7 +397,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: pl.id, action: 'add', track_id: trackId }),
-        }).then(function () { closeChooser(); });
+        }).then(function () { closeChooser(); renderPlaylists(); });
       });
     });
     row.appendChild(input);
