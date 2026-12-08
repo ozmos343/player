@@ -1172,6 +1172,108 @@
   });
   window.addEventListener('pagehide', function () { postListen(true); });
 
+  // ---- remote control (phone -> projector -> this demo) --------------
+  // a postMessage listener so a presentation page can drive this player
+  // from a phone remote. allow-list only: named commands, no eval, no
+  // generic code. origin-checked: the presentation page on
+  // casuconsulto.click, plus localhost (your own machine, for local
+  // testing only). the projector page is the middleman — the phone never
+  // talks to this demo directly, and demo commands travel on their own
+  // channel, never mixed into the slide-state channel.
+  // commands: play, pause, toggle, next, prev, queue, open-player,
+  //   close, status (no action, just the state reply), play <track-id>
+  //   (arg = a track id from this library).
+  // every accepted command gets a best-effort reply to the sender:
+  //   {type:'demo-state', demo:'tunes', ok, cmd, state, track, queuePos,
+  //    queueLen} — state is 'playing' | 'paused' | 'idle'.
+  // note: audio.play() needs a user gesture somewhere on the projector
+  // page first (browser autoplay rules) — a remote play before anyone
+  // has interacted with the player may be blocked, and the reply will
+  // say 'paused' in that case. once a track has been started once,
+  // remote play/pause/next/prev work.
+  var REMOTE_ORIGINS = ['https://casuconsulto.click'];
+  var REMOTE_LOCALHOST = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+  function remoteAllowed(origin) {
+    if (REMOTE_ORIGINS.indexOf(origin) > -1) return true;
+    return REMOTE_LOCALHOST.test(origin || '');
+  }
+  function remoteState() {
+    var t = currentId && tracks[currentId];
+    return {
+      type: 'demo-state',
+      demo: 'tunes',
+      state: !currentId ? 'idle' : (audio.paused ? 'paused' : 'playing'),
+      track: t ? { id: t.id, title: t.title, artist: t.artist } : null,
+      queuePos: queuePos,
+      queueLen: queue.length,
+    };
+  }
+  function firstPlayableId() {
+    // a remote play with nothing loaded yet needs a track to start from,
+    // but visibleIds() is empty while every group is collapsed (the
+    // default on the index). open the first group, exactly as a user
+    // tapping into the library would, then take its first track.
+    var vis = visibleIds();
+    if (vis.length) return vis[0];
+    var g = document.querySelector('details.group');
+    if (g) g.open = true;
+    vis = visibleIds();
+    return vis.length ? vis[0] : (order.length ? order[0] : null);
+  }
+  function handleRemoteCommand(cmd, arg) {
+    switch (cmd) {
+      case 'play':
+        if (arg && tracks[arg]) { playFromList(arg); return true; }
+        if (arg) return false; // unknown track id: do nothing, say so
+        if (currentId) { audio.play().catch(function () {}); return true; }
+        var first = firstPlayableId();
+        if (first) { playFromList(first); return true; }
+        return false;
+      case 'pause':
+        audio.pause();
+        return true;
+      case 'toggle':
+        toggle();
+        return true;
+      case 'next':
+        playNext();
+        return true;
+      case 'prev':
+        playPrev();
+        return true;
+      case 'queue':
+        openQV();
+        return true;
+      case 'open-player':
+        openFS();
+        return true;
+      case 'close':
+        if (qvEl && !qvEl.hidden) { closeQV(); return true; }
+        if (fsEl && !fsEl.hidden) { closeFS(); return true; }
+        return false;
+      case 'status':
+        return true;
+      default:
+        return false;
+    }
+  }
+  window.addEventListener('message', function (ev) {
+    if (!remoteAllowed(ev.origin)) return;
+    var msg = ev.data || {};
+    if (msg.type !== 'demo-command') return;
+    var ok = handleRemoteCommand(msg.cmd, msg.arg);
+    // let audio.play()/pause() settle before reporting state.
+    var src = ev.source;
+    var origin = ev.origin;
+    setTimeout(function () {
+      if (!src || !src.postMessage) return;
+      var st = remoteState();
+      st.ok = ok;
+      st.cmd = msg.cmd;
+      try { src.postMessage(st, origin); } catch (e) { /* gone */ }
+    }, 200);
+  });
+
   setupMediaSession();
   renderPlaylists();
   renderFS();
