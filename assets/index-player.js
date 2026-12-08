@@ -1,7 +1,13 @@
-// assets/index-player.js — inline playback, queue, playlists, tap settings,
-// full-screen player, table rows, long-press menu, multi-select, lazy
-// reveal and share-to-remix on the library index (and artist pages, which
-// carry the same chrome ids, so this file works unmodified there).
+// assets/index-player.js — inline playback, queue, playlists,
+// full-screen player, queue view, table rows, long-press menu,
+// multi-select, lazy reveal and share-to-remix on the library index
+// (and artist pages, which carry the same chrome ids, so this file
+// works unmodified there). tap settings live on /settings/ now (their
+// own page, wired by assets/settings.js); this file only READS them
+// from localstorage. there is no up-next section on browsing pages:
+// the queue lives in the full-screen player and in its own overlay
+// view (#qv), which shows the FULL queue — played tracks stay visible
+// above the current one, clickable to jump back.
 // the <audio> element is the streaming engine (progressive playback,
 // seeking works, fine on ios safari); js owns the controls and the
 // tracking. tapping a track row plays it here instead of opening its
@@ -29,6 +35,7 @@
   var SITE_ORIGIN = window.location.origin;
 
   // ---- settings (localstorage, per device — a ui preference, not data) --
+  // read-only here: the controls live on /settings/ (assets/settings.js).
   var LS_TAP = 'player:tapAction';
   var LS_OPEN = 'player:openPlayer';
   var settings = { tap: 'here', openPlayer: false };
@@ -37,12 +44,6 @@
     if (st === 'here' || st === 'add' || st === 'replace') settings.tap = st;
     settings.openPlayer = window.localStorage.getItem(LS_OPEN) === '1';
   } catch (e) { /* private mode: settings just don't persist */ }
-  function saveSettings() {
-    try {
-      window.localStorage.setItem(LS_TAP, settings.tap);
-      window.localStorage.setItem(LS_OPEN, settings.openPlayer ? '1' : '0');
-    } catch (e) {}
-  }
 
   // ---- track registry, built from the list (no extra fetch) --------
   var tracks = {};
@@ -77,15 +78,11 @@
   var nbSeek = document.getElementById('nb-seek');
   var nbElapsed = document.getElementById('nb-elapsed');
   var nbTotal = document.getElementById('nb-total');
-  var upnextSec = document.getElementById('upnext');
-  var upnextList = document.getElementById('upnext-list');
-  var npNow = document.getElementById('np-now');
   var plSec = document.getElementById('playlists');
   var plList = document.getElementById('playlist-list');
   var plEmpty = document.getElementById('pl-empty');
   var plName = document.getElementById('pl-name');
   var plCreateBtn = document.getElementById('pl-create-btn');
-  var setSec = document.getElementById('settings');
   var selToggle = document.getElementById('sel-toggle');
   var selbar = document.getElementById('selbar');
   var selCount = document.getElementById('sel-count');
@@ -107,7 +104,13 @@
   var fsShuffle = document.getElementById('fs-shuffle');
   var fsRepeat = document.getElementById('fs-repeat');
   var fsShare = document.getElementById('fs-share');
+  var fsQueueBtn = document.getElementById('fs-queue-btn');
   var fsQueue = document.getElementById('fs-queue');
+  var qvEl = document.getElementById('qv');
+  var qvBack = document.getElementById('qv-back');
+  var qvNow = document.getElementById('qv-now');
+  var qvList = document.getElementById('qv-list');
+  var navQueue = document.getElementById('nav-queue');
   var ctxEl = document.getElementById('ctx');
   var toastEl = document.getElementById('toast');
   var filterInput = document.getElementById('filter');
@@ -280,7 +283,6 @@
     if (nowbar) nowbar.hidden = false;
     markPlayingRow();
     updateMediaSession(t);
-    renderUpNext();
     renderFS();
     if (autoplay) audio.play().catch(function () {});
   }
@@ -308,7 +310,6 @@
     // context menu "play next": right after the current track.
     if (!currentId) { playFromList(id); return; }
     queue.splice(queuePos + 1, 0, id);
-    renderUpNext();
     renderFS();
   }
   function addToQueue(id) {
@@ -319,7 +320,6 @@
       return;
     }
     queue.push(id);
-    renderUpNext();
     renderFS();
   }
   function handleTap(id) {
@@ -385,7 +385,6 @@
       }
       shuffleOn = false;
     }
-    renderUpNext();
     renderFS();
   }
   function cycleRepeat() {
@@ -393,92 +392,29 @@
     renderFS();
   }
 
-  // ---- up next + full-screen queue ------------------------------------
-  function renderUpNext() {
-    if (!upnextSec) return;
-    upnextSec.hidden = false;
-    var t = currentId && tracks[currentId];
-    if (npNow) {
-      npNow.textContent = t
-        ? 'now playing: ' + t.title + ' — ' + t.artist
-        : 'nothing playing — tap a track to start.';
-    }
-    if (!upnextList) return;
-    upnextList.innerHTML = '';
-    if (queuePos < 0) return;
-    for (var i = queuePos + 1; i < queue.length; i++) {
-      (function (idx) {
-        var qt = tracks[queue[idx]];
-        if (!qt) return;
-        var li = document.createElement('li');
-        var name = document.createElement('button');
-        name.type = 'button';
-        name.className = 'qn';
-        name.textContent = qt.title + ' — ' + qt.artist;
-        name.addEventListener('click', function () {
-          queuePos = idx;
-          loadTrack(queue[idx], true);
-        });
-        li.appendChild(name);
-        var up = document.createElement('button');
-        up.type = 'button'; up.textContent = '↑';
-        up.setAttribute('aria-label', 'move up');
-        up.addEventListener('click', function () {
-          if (idx > queuePos + 1) {
-            var tmp = queue[idx - 1];
-            queue[idx - 1] = queue[idx];
-            queue[idx] = tmp;
-            renderUpNext();
-            renderFS();
-          }
-        });
-        var down = document.createElement('button');
-        down.type = 'button'; down.textContent = '↓';
-        down.setAttribute('aria-label', 'move down');
-        down.addEventListener('click', function () {
-          if (idx < queue.length - 1) {
-            var tmp2 = queue[idx + 1];
-            queue[idx + 1] = queue[idx];
-            queue[idx] = tmp2;
-            renderUpNext();
-            renderFS();
-          }
-        });
-        var rm = document.createElement('button');
-        rm.type = 'button'; rm.textContent = '✕';
-        rm.setAttribute('aria-label', 'remove from queue');
-        rm.addEventListener('click', function () {
-          queue.splice(idx, 1);
-          renderUpNext();
-          renderFS();
-        });
-        li.appendChild(up);
-        li.appendChild(down);
-        li.appendChild(rm);
-        upnextList.appendChild(li);
-      })(i);
-    }
+  // ---- queue: full-screen player list + queue view ----------------------
+  // both show the FULL queue from the start: played tracks stay visible
+  // before the current one, clickable to jump back to them; the current
+  // track is marked. nothing is dropped when advancing. the old up-next
+  // section on browsing pages is gone — the queue lives here and in #qv.
+  function renderQueueViews() {
     renderFSQueue();
+    renderQVList();
   }
   function renderFSQueue() {
     if (!fsQueue) return;
     fsQueue.innerHTML = '';
-    var t = currentId && tracks[currentId];
-    if (t) {
-      var cur = document.createElement('li');
-      cur.className = 'now';
-      cur.textContent = 'now playing: ' + t.title + ' — ' + t.artist;
-      fsQueue.appendChild(cur);
-    }
     if (queuePos < 0) return;
-    for (var i = queuePos + 1; i < queue.length; i++) {
+    for (var i = 0; i < queue.length; i++) {
       (function (idx) {
         var qt = tracks[queue[idx]];
         if (!qt) return;
         var li = document.createElement('li');
+        if (idx === queuePos) li.className = 'now';
+        else if (idx < queuePos) li.className = 'played';
         var b = document.createElement('button');
         b.type = 'button';
-        b.textContent = qt.title + ' — ' + qt.artist;
+        b.textContent = (idx === queuePos ? 'now playing: ' : '') + qt.title + ' — ' + qt.artist;
         b.addEventListener('click', function () {
           queuePos = idx;
           loadTrack(queue[idx], true);
@@ -487,6 +423,65 @@
         fsQueue.appendChild(li);
       })(i);
     }
+  }
+  function renderQVList() {
+    if (!qvList) return;
+    // keep the scroll spot when the list rebuilds mid-view (auto-advance).
+    var top = qvEl ? qvEl.scrollTop : 0;
+    qvList.innerHTML = '';
+    var t = currentId && tracks[currentId];
+    if (qvNow) {
+      qvNow.textContent = t
+        ? 'now playing: ' + t.title + ' — ' + t.artist
+        : 'nothing playing — tap a track to start.';
+    }
+    if (queuePos < 0) {
+      if (qvEl) qvEl.scrollTop = top;
+      return;
+    }
+    for (var i = 0; i < queue.length; i++) {
+      (function (idx) {
+        var qt = tracks[queue[idx]];
+        if (!qt) return;
+        var li = document.createElement('li');
+        if (idx === queuePos) li.classList.add('playing');
+        else if (idx < queuePos) li.classList.add('played');
+        var a = document.createElement('a');
+        a.className = 't';
+        a.href = qt.href;
+        a.setAttribute('data-id', qt.id);
+        a.setAttribute('data-qidx', String(idx));
+        var title = document.createElement('span');
+        title.className = 't-title';
+        title.textContent = qt.title;
+        var art = document.createElement('span');
+        art.className = 'q-artist';
+        art.textContent = qt.artist;
+        var durSpan = document.createElement('span');
+        durSpan.className = 'dur';
+        durSpan.textContent = '[' + fmt(qt.durationMs / 1000) + ']';
+        a.appendChild(title);
+        a.appendChild(art);
+        a.appendChild(durSpan);
+        li.appendChild(a);
+        qvList.appendChild(li);
+      })(i);
+    }
+    if (qvEl) qvEl.scrollTop = top;
+  }
+
+  // ---- queue view (overlay, its own screen) ------------------------------
+  // an overlay like the full-screen player, NOT a page: navigating away
+  // would stop playback and lose the in-memory queue. back returns to
+  // the full-screen player.
+  function openQV() {
+    if (!qvEl) return;
+    renderQueueViews();
+    qvEl.hidden = false;
+  }
+  function closeQV() {
+    if (qvEl) qvEl.hidden = true;
+    openFS();
   }
 
   // ---- full-screen player ---------------------------------------------
@@ -511,7 +506,7 @@
       fsRepeat.textContent = 'repeat ' + repeatMode;
       fsRepeat.classList.toggle('on', repeatMode !== 'off');
     }
-    renderFSQueue();
+    renderQueueViews();
   }
   function openFS() {
     if (!fsEl) return;
@@ -1039,6 +1034,26 @@
   if (fsShuffle) fsShuffle.addEventListener('click', toggleShuffle);
   if (fsRepeat) fsRepeat.addEventListener('click', cycleRepeat);
   if (fsShare) fsShare.addEventListener('click', function () { if (currentId) shareTrack(currentId); });
+  if (fsQueueBtn) fsQueueBtn.addEventListener('click', openQV);
+  if (qvBack) qvBack.addEventListener('click', closeQV);
+  if (qvList) qvList.addEventListener('click', function (ev) {
+    // whole-row tap target, like the track lists: jump to that queue spot.
+    var a = ev.target.closest('a.t');
+    if (!a) return;
+    ev.preventDefault();
+    var idx = parseInt(a.getAttribute('data-qidx') || '-1', 10);
+    if (idx >= 0 && idx < queue.length) {
+      queuePos = idx;
+      loadTrack(queue[idx], true);
+    }
+  });
+  if (navQueue) navQueue.addEventListener('click', function (ev) {
+    // in place on player pages (no navigation — playback keeps going);
+    // on other pages the href takes you to /#queue and the hash check
+    // below opens the view on load.
+    ev.preventDefault();
+    openQV();
+  });
   if (fsClose) fsClose.addEventListener('click', closeFS);
   // tapping the now-bar (not a button or the seek bar) opens the player.
   if (nowbar) nowbar.addEventListener('click', function (ev) {
@@ -1052,25 +1067,6 @@
       if (!name) return;
       plName.value = '';
       createPlaylist(name);
-    });
-  }
-  // settings
-  if (setSec) setSec.hidden = false;
-  document.querySelectorAll('input[name="tap-action"]').forEach(function (r) {
-    if (r.value === settings.tap) r.checked = true;
-    r.addEventListener('change', function () {
-      if (r.checked) {
-        settings.tap = r.value;
-        saveSettings();
-      }
-    });
-  });
-  var openChk = document.getElementById('set-open-player');
-  if (openChk) {
-    openChk.checked = settings.openPlayer;
-    openChk.addEventListener('change', function () {
-      settings.openPlayer = !!openChk.checked;
-      saveSettings();
     });
   }
   // multi-select bar
@@ -1097,7 +1093,6 @@
       loadTrack(ids[0], false);
     } else {
       queue = queue.concat(ids);
-      renderUpNext();
       renderFS();
     }
     exitSelect();
@@ -1114,6 +1109,7 @@
   });
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
+      if (qvEl && !qvEl.hidden) { closeQV(); return; }
       if (fsEl && !fsEl.hidden) closeFS();
       closeCtx();
       closeChooser();
@@ -1126,6 +1122,8 @@
 
   setupMediaSession();
   renderPlaylists();
-  renderUpNext();
   renderFS();
+  // deep link: /#queue opens the queue view on load (the nav queue item
+  // on pages without the player lands here).
+  if (window.location.hash === '#queue') openQV();
 })();

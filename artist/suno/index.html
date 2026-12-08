@@ -28,30 +28,16 @@
 <link rel="icon" href="/apple-touch-icon.png" />
 </head>
 <body>
-<a class="back" href="/">&larr; library</a> &middot; <a href="/artists/">artists</a> &middot; <a href="/recaps/">recaps</a>
 <h1>suno</h1>
 <p class="sub">606 tracks &middot; tap a track to play it here</p>
 <input id="filter" type="search" placeholder="filter tracks &hellip;" aria-label="filter tracks" />
-<section id="settings" hidden>
-<h2>settings</h2>
-<div class="set-row"><span>tap a track:</span>
-<label><input type="radio" name="tap-action" value="here" checked /> play here</label>
-<label><input type="radio" name="tap-action" value="add" /> add to queue &amp; play</label>
-<label><input type="radio" name="tap-action" value="replace" /> replace queue &amp; play</label>
-</div>
-<div class="set-row"><label><input type="checkbox" id="set-open-player" /> open the full-screen player when a song starts</label></div>
-<div class="set-row"><button id="sel-toggle" type="button">select tracks</button><span class="sub">multi-select: pick several, then play / add to queue / add to playlist from the bar below.</span></div>
-</section>
+<nav class="nav"><a href="/">files</a> &middot; <a href="/artists/">artists</a> &middot; <a href="/#queue" id="nav-queue">queue</a> &middot; <a href="/settings/">settings</a> &middot; <a href="/recaps/">recaps</a></nav>
+<div class="toolbar"><button id="sel-toggle" type="button">select tracks</button><span class="sub">multi-select: pick several, then play / add to queue / add to playlist from the bar below.</span></div>
 <section id="playlists" hidden>
 <h2>playlists</h2>
 <div id="pl-create"><input id="pl-name" type="text" placeholder="new playlist name" maxlength="100" aria-label="new playlist name" /><button id="pl-create-btn" type="button">create</button></div>
 <ul id="playlist-list"></ul>
 <p class="sub" id="pl-empty">no playlists yet — make one, then tap + on any track to add it.</p>
-</section>
-<section id="upnext" hidden>
-<h2>up next</h2>
-<p class="sub" id="np-now">nothing playing — tap a track to start.</p>
-<ol id="upnext-list"></ol>
 </section>
 <div id="nowbar" hidden>
 <button id="nb-prev" type="button" aria-label="previous">&larr;</button>
@@ -77,9 +63,17 @@
 <button id="fs-next" type="button" aria-label="next">&rarr;</button>
 <button id="fs-repeat" class="small" type="button">repeat off</button>
 </div>
-<p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button></p>
+<p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button> <button id="fs-queue-btn" type="button">queue</button></p>
 <h3>up next</h3>
 <ol id="fs-queue"></ol>
+</div>
+</div>
+<div id="qv" hidden role="dialog" aria-label="queue">
+<div class="qv-inner">
+<button id="qv-back" type="button">&larr; back to player</button>
+<h2>queue</h2>
+<p class="sub" id="qv-now">nothing playing — tap a track to start.</p>
+<ul class="queue" id="qv-list"></ul>
 </div>
 </div>
 <div id="ctx" hidden role="menu"></div>

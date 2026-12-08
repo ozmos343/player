@@ -67,13 +67,13 @@ ul.tracks li.playing a.t::before{content:"▶ ";color:#00ff66}
 #playlists button.danger{color:#ff00c8;border-color:#ff00c8}
 #pl-create{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
 #pl-create input{flex:1;min-width:180px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit}
-#upnext{margin:24px 0}
-#upnext ol{margin:0;padding-left:24px}
-#upnext li{padding:4px 0;border-bottom:1px solid #111}
-#upnext li .qn{background:none;border:0;color:#d8ffe9;font:inherit;cursor:pointer;padding:0;text-align:left}
-#upnext li .qn:hover{color:#00ff66}
-#upnext li button{background:none;border:1px solid #222;color:#00e5d0;font:inherit;cursor:pointer;padding:0 8px;margin-left:6px;min-height:28px}
-#upnext li button:hover{border-color:#00ff66;color:#00ff66}
+/* shared nav: files · artists · queue · settings · recaps */
+.nav{margin:16px 0 0;color:#9aa79f;font-size:14px}
+.nav a{color:#00e5d0}
+.nav a:hover{color:#00ff66}
+.toolbar{margin:16px 0;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.toolbar button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:36px}
+.toolbar button:hover{border-color:#00ff66;color:#00ff66}
 #pl-chooser{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#0a0a0a;border:1px solid #00ff66;padding:16px;z-index:70;max-width:90vw;width:360px}
 #pl-chooser h3{margin:0 0 12px;color:#00ff66;font-size:16px}
 #pl-chooser ul{list-style:none;margin:0 0 12px;padding:0}
@@ -86,6 +86,8 @@ ul.tracks li.playing a.t::before{content:"▶ ";color:#00ff66}
 /* table rows: the whole row is the tap target, not just the words */
 ul.tracks li{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #111;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 ul.tracks li a.t{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:10px;align-items:baseline;color:#d8ffe9}
+ul.tracks li a.t.has-artist{grid-template-columns:minmax(0,1fr) auto auto auto auto}
+ul.tracks li .t-artist{color:#9aa79f;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
 ul.tracks li a.t:hover{color:#00ff66}
 ul.tracks li .t-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ul.tracks li .dur{color:#9aa79f;white-space:nowrap}
@@ -116,8 +118,26 @@ ul.tracks li.pg-hidden{display:none}
 .fs-controls button.small{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;min-height:48px;font-size:14px}
 .fs-controls button.small.on{color:#050505;background:#00e5d0}
 .fs-seek{height:44px}
-#fs-share{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:10px 16px;min-height:48px}
-#fs-share:hover{border-color:#00ff66;color:#00ff66}
+#fs-share,#fs-queue-btn{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:10px 16px;min-height:48px}
+#fs-share:hover,#fs-queue-btn:hover{border-color:#00ff66;color:#00ff66}
+#fs-queue li.played button{color:#9aa79f}
+/* queue view: a full-screen overlay like the player, its own screen */
+#qv{position:fixed;inset:0;background:#050505;z-index:85;overflow-y:auto;padding:24px 16px 96px}
+#qv .qv-inner{max-width:640px;margin:0 auto}
+#qv-back{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 16px;min-height:44px}
+#qv-back:hover{border-color:#00ff66;color:#00ff66}
+#qv h2{border:0;margin:16px 0 4px;font-size:clamp(20px,5vw,28px)}
+/* queue rows: the same table as the track lists */
+ul.queue{list-style:none;margin:0;padding:0}
+ul.queue li{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #111;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+ul.queue li a.t{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:baseline;color:#d8ffe9}
+ul.queue li a.t:hover{color:#00ff66}
+ul.queue li .t-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul.queue li .q-artist{color:#9aa79f;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
+ul.queue li .dur{color:#9aa79f;white-space:nowrap}
+ul.queue li.playing{background:#0d2b18}
+ul.queue li.playing a.t{color:#00ff66}
+ul.queue li.played a.t{color:#9aa79f}
 #fs-queue{margin:0;padding-left:24px}
 #fs-queue li{padding:6px 0;border-bottom:1px solid #111}
 #fs-queue li button{background:none;border:0;color:#d8ffe9;font:inherit;cursor:pointer;padding:0;text-align:left}
