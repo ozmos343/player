@@ -12,6 +12,8 @@
 //   play events: { track_id, title, artist, source, ts, listened_seconds }
 //   (type missing or 'play'). listen events add type: 'listen' and carry a
 //   delta of seconds played since the last send; they add minutes, not plays.
+//   player:playlist_ids — list of playlist ids, newest first.
+//   player:playlist:<id> — json { id, name, created_at, updated_at, tracks: [track_id] }.
 
 const MAX_BODY_BYTES = 256 * 1024;
 const PLAYS_KEY = 'player:plays';
