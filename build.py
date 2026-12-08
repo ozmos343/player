@@ -188,6 +188,40 @@ table.stats td,table.stats th{border-bottom:1px solid #222;padding:6px 8px;text-
 table.stats td.n,table.stats th.n{text-align:right;color:#00e5d0}
 .empty{border:1px dashed #333;padding:24px;margin:24px 0;color:#9aa79f;max-width:640px}
 footer{margin-top:48px;border-top:1px dashed #333;padding-top:12px;color:#9aa79f}
+[hidden]{display:none!important}
+#nowbar{flex-wrap:wrap;row-gap:8px}
+#nowbar .jp-seek{flex:1 1 100%;max-width:none;margin:0}
+#nowbar .jp-time{color:#9aa79f;white-space:nowrap}
+#nowbar .np-title a{color:#d8ffe9}
+ul.tracks li.playing a.t{color:#00ff66}
+ul.tracks li.playing a.t::before{content:"▶ ";color:#00ff66}
+.add-btn{background:none;border:1px solid #222;color:#00e5d0;font:inherit;cursor:pointer;padding:0 8px;margin-left:8px;min-height:28px}
+.add-btn:hover{border-color:#00ff66;color:#00ff66}
+#playlists{margin:24px 0}
+#playlists ul{list-style:none;margin:0;padding:0}
+#playlists li{padding:6px 0;border-bottom:1px solid #111;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#playlists .pl-name{flex:1;min-width:0}
+#playlists button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:36px}
+#playlists button:hover{border-color:#00ff66;color:#00ff66}
+#playlists button.danger{color:#ff00c8;border-color:#ff00c8}
+#pl-create{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
+#pl-create input{flex:1;min-width:180px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit}
+#upnext{margin:24px 0}
+#upnext ol{margin:0;padding-left:24px}
+#upnext li{padding:4px 0;border-bottom:1px solid #111}
+#upnext li .qn{background:none;border:0;color:#d8ffe9;font:inherit;cursor:pointer;padding:0;text-align:left}
+#upnext li .qn:hover{color:#00ff66}
+#upnext li button{background:none;border:1px solid #222;color:#00e5d0;font:inherit;cursor:pointer;padding:0 8px;margin-left:6px;min-height:28px}
+#upnext li button:hover{border-color:#00ff66;color:#00ff66}
+#pl-chooser{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#0a0a0a;border:1px solid #00ff66;padding:16px;z-index:70;max-width:90vw;width:360px}
+#pl-chooser h3{margin:0 0 12px;color:#00ff66;font-size:16px}
+#pl-chooser ul{list-style:none;margin:0 0 12px;padding:0}
+#pl-chooser li{padding:6px 0;border-bottom:1px solid #111}
+#pl-chooser li button{background:none;border:0;color:#00e5d0;font:inherit;cursor:pointer;padding:4px 0;text-align:left}
+#pl-chooser li button:hover{color:#00ff66}
+#pl-chooser .row{display:flex;gap:8px}
+#pl-chooser input{flex:1;min-width:0;background:#050505;color:#d8ffe9;border:1px solid #00e5d0;padding:8px 10px;font:inherit}
+#pl-chooser .close{margin-top:12px;background:#0a0a0a;color:#9aa79f;border:1px solid #333;font:inherit;cursor:pointer;padding:6px 12px}
 """
 os.makedirs(os.path.join(SRC, "assets"), exist_ok=True)
 with open(os.path.join(SRC, "assets/style.css"), "w") as f:
@@ -229,11 +263,25 @@ def head(title, desc, url, og_img):
 OG = SITE + "/assets/og-image.png"
 
 # ---- index -------------------------------------------------------------
+def track_li(t, search_extra):
+    # data-* attributes feed the index player (assets/index-player.js):
+    # the track registry is built from the list, no extra fetch needed.
+    src = "soundcloud" if t["source"] == "soundcloud" else "suno"
+    return (
+        f'<li data-title="{esc(t["title"].lower())} {esc(search_extra.lower())}">'
+        f'<a class="t" href="/track/{t["slug"]}/" data-id="{esc(t["id"])}" '
+        f'data-url="{esc(t["audio_url"])}" data-dur="{t["duration_ms"]}" data-artist="{esc(t["artist"])}">'
+        f'{esc(t["title"])}</a> '
+        f'<span class="dur">[{dur(t["duration_ms"])}]</span> '
+        f'<span class="src">{src}</span></li>'
+    )
+
+
 accounts = sorted({t["artist"] for t in sc})
 sections = []
 for a in accounts:
     items = "\n".join(
-        f'<li data-title="{esc(t["title"].lower())} {esc(a.lower())}"><a class="t" href="/track/{t["slug"]}/">{esc(t["title"])}</a> <span class="dur">[{dur(t["duration_ms"])}]</span> <span class="src">soundcloud</span></li>'
+        track_li(t, a)
         for t in sc if t["artist"] == a
     )
     sections.append(
@@ -245,7 +293,7 @@ for a in accounts:
 for label, group, lst in [("suno — v45 originals", "v45-originals", su_v45),
                           ("suno — published", "published", su_pub)]:
     items = "\n".join(
-        f'<li data-title="{esc(t["title"].lower())} suno"><a class="t" href="/track/{t["slug"]}/">{esc(t["title"])}</a> <span class="dur">[{dur(t["duration_ms"])}]</span> <span class="src">suno</span></li>'
+        track_li(t, "suno")
         for t in lst
     )
     sections.append(
@@ -259,15 +307,36 @@ index_html = head("player — oz's music, counted", index_desc, SITE + "/", OG) 
 <header>
 <h1 class="glitch">player<span class="accent">_</span></h1>
 <p class="sub">oz's own music, every play counted.<br/>
-1231 tracks &middot; 626 soundcloud &middot; 605 suno &middot; <a href="/recaps/">recaps</a> &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap a group to open it</p>
+1231 tracks &middot; 626 soundcloud &middot; 605 suno &middot; <a href="/recaps/">recaps</a> &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap a group to open it &middot; tap a track to play it here</p>
 <input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
 </header>
+<section id="playlists" hidden>
+<h2>playlists</h2>
+<div id="pl-create"><input id="pl-name" type="text" placeholder="new playlist name" maxlength="100" aria-label="new playlist name" /><button id="pl-create-btn" type="button">create</button></div>
+<ul id="playlist-list"></ul>
+<p class="sub" id="pl-empty">no playlists yet — make one, then tap + on any track to add it.</p>
+</section>
+<section id="upnext" hidden>
+<h2>up next</h2>
+<p class="sub" id="np-now">nothing playing — tap a track to start.</p>
+<ol id="upnext-list"></ol>
+</section>
 <main>
 {''.join(sections)}
 </main>
 <footer>
 <p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/data.json">data.json</a> &middot; <a href="/recaps/">recaps</a></p>
 </footer>
+<div id="nowbar" hidden>
+<button id="nb-prev" type="button" aria-label="previous">&larr;</button>
+<button id="nb-play" type="button">play</button>
+<button id="nb-next" type="button" aria-label="next">&rarr;</button>
+<span class="np-title"><a id="nb-title" href="/">nothing playing</a></span>
+<span class="jp-time"><span id="nb-elapsed">0:00</span> / <span id="nb-total">0:00</span></span>
+<input id="nb-seek" class="jp-seek" type="range" min="0" max="0" step="1" value="0" aria-label="seek" />
+</div>
+<audio id="player" preload="metadata"></audio>
+<script src="/assets/index-player.js"></script>
 <script>
 (function(){{
   var f=document.getElementById('filter');
