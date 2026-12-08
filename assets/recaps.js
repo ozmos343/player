@@ -23,7 +23,7 @@
       box.innerHTML = '<div class="empty">recaps are unavailable right now.</div>';
       return;
     }
-    if (!d.total_plays) {
+    if (!d.total_plays && !d.total_seconds) {
       var label = d.year === 'all' ? 'yet' : 'in ' + d.year + ' yet';
       box.innerHTML = '<div class="empty">no plays logged ' + label + '.<br/>play a track past 30 seconds and it will show up here.</div>';
       return;

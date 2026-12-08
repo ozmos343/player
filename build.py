@@ -166,14 +166,20 @@ ul.tracks li .src{color:#ff00c8;font-size:12px}
 ul.tracks li a.t{color:#d8ffe9}
 ul.tracks li a.t:hover{color:#00ff66}
 .back{margin-top:20px;display:inline-block}
-audio{width:100%;max-width:640px;margin:16px 0}
+#player{display:none}
+.jp{max-width:640px;margin:16px 0}
+.jp-row{display:flex;gap:12px;align-items:center}
+.jp-play{background:#00ff66;color:#050505;border:0;padding:0 20px;font:inherit;font-weight:700;cursor:pointer;min-height:56px;min-width:96px;font-size:18px}
+.jp-play:hover{background:#00e5d0}
+.jp-time{color:#9aa79f;white-space:nowrap}
+.jp-seek{width:100%;max-width:640px;accent-color:#00ff66;height:36px;margin:8px 0 0;cursor:pointer}
 .meta{color:#9aa79f}
 .meta b{color:#d8ffe9}
 .tag{display:inline-block;border:1px solid #ff00c8;color:#ff00c8;padding:1px 8px;font-size:12px;margin-right:8px}
 .tag.cyan{border-color:#00e5d0;color:#00e5d0}
 #nowbar{position:fixed;left:0;right:0;bottom:0;background:#0a0a0a;border-top:1px solid #00e5d0;padding:10px 16px;display:flex;gap:16px;align-items:center;z-index:60}
 #nowbar .np-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d8ffe9}
-#nowbar button{background:#00ff66;color:#050505;border:0;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer}
+#nowbar button{background:#00ff66;color:#050505;border:0;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
 #nowbar button:hover{background:#00e5d0}
 #nowbar a{color:#00e5d0}
 select,input[type=number]{background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:8px 10px;font:inherit}
@@ -323,9 +329,13 @@ for t in tracks:
 <a class="back" href="/">&larr; library</a> &middot; <a href="/recaps/">recaps</a>
 <h1>{esc(t['title'])}</h1>
 <p class="meta"><span class="tag">{esc(src_tag)}</span> artist <b>{esc(t['artist'])}</b> &middot; duration <b>{dur(t['duration_ms'])}</b> &middot; <a href="{esc(t['permalink_url'])}">{"soundcloud permalink" if t['source'] == 'soundcloud' else 'suno page'}</a></p>
-<audio id="player" controls preload="metadata" src="{esc(t['audio_url'])}"></audio>
+<audio id="player" preload="metadata" src="{esc(t['audio_url'])}"></audio>
+<div class="jp">
+<div class="jp-row"><button id="jp-play" type="button">play</button><span class="jp-time"><span id="jp-elapsed">0:00</span> / <span id="jp-total">{dur(t['duration_ms'])}</span></span></div>
+<input id="jp-seek" type="range" min="0" max="{t['duration_ms'] // 1000}" step="1" value="0" aria-label="seek" />
+</div>
 <p class="meta"><a href="{esc(t['audio_url'])}">download / open the mp3 directly</a></p>
-<p class="sub" id="play-note">a play counts once you pass 30 seconds{" (or reach the end, for tracks under 30 seconds)" if t['duration_ms'] < 30000 else ""}.</p>
+<p class="sub" id="play-note">a play counts once you pass 30 seconds{" (or reach the end, for tracks under 30 seconds)" if t['duration_ms'] < 30000 else ""} — every second you listen is counted too.</p>
 <div id="nowbar">
 <button id="pp" type="button">play</button>
 <span class="np-title">{esc(t['title'])} — {esc(t['artist'])}</span>
