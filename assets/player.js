@@ -3,8 +3,10 @@
 // seeking works, fine on ios safari); js owns the controls and the
 // tracking. there are no native controls on the page — the direct mp3
 // link under the player is the fallback.
-// a play counts once playback passes 30 seconds (or reaches the end for
-// tracks under 30 seconds), logged once per page load to /api/player/play.
+// a play counts once 30 seconds of actual listening have accumulated
+// (or the whole track, for tracks under 30 seconds) — seeking past 30
+// seconds does not count; only seconds really played do. logged once per
+// page load to /api/player/play.
 // listened time is counted separately: raw seconds actually played —
 // pause-aware, driven by timeupdate/currenttime, and seeking back and
 // replaying a section counts again. the accumulated seconds are sent as
@@ -55,6 +57,15 @@
       }).catch(function () {});
     }
   }
+  // seconds of real listening needed for a play: 30, or the whole track
+  // when it is shorter than 30 seconds.
+  function playThreshold() {
+    if (!durationMs || durationMs <= 0) return 30;
+    return Math.min(30, durationMs / 1000);
+  }
+  function maybeLogPlay() {
+    if (!logged && listened >= playThreshold()) logPlay();
+  }
   function logPlay() {
     if (logged || !trackId) return;
     logged = true;
@@ -84,7 +95,7 @@
     }
     if (!scrubbing && seek) seek.value = audio.currentTime;
     if (elapsed) elapsed.textContent = fmt(audio.currentTime);
-    if (!logged && durationMs >= 30000 && audio.currentTime >= 30) logPlay();
+    maybeLogPlay();
   });
   audio.addEventListener('play', function () {
     lastTime = audio.currentTime;
@@ -96,7 +107,14 @@
     postListen(false);
   });
   audio.addEventListener('ended', function () {
-    if (!logged) logPlay();
+    // count the tail between the last timeupdate and the end, then only
+    // count the play if enough was really listened to.
+    if (lastTime !== null) {
+      var tail = audio.currentTime - lastTime;
+      if (tail >= 0 && tail <= 1.5) listened += tail;
+      lastTime = null;
+    }
+    maybeLogPlay();
     postListen(false);
     var links = document.querySelectorAll('#nowbar a[href^="/track/"]');
     var nextUrl = null;

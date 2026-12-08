@@ -259,7 +259,7 @@ index_html = head("player — oz's music, counted", index_desc, SITE + "/", OG) 
 <header>
 <h1 class="glitch">player<span class="accent">_</span></h1>
 <p class="sub">oz's own music, every play counted.<br/>
-1231 tracks &middot; 626 soundcloud &middot; 605 suno &middot; <a href="/recaps/">recaps</a> &middot; <span class="cyan">a play counts after 30 seconds</span> &middot; tap a group to open it</p>
+1231 tracks &middot; 626 soundcloud &middot; 605 suno &middot; <a href="/recaps/">recaps</a> &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap a group to open it</p>
 <input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
 </header>
 <main>
@@ -335,7 +335,7 @@ for t in tracks:
 <input id="jp-seek" type="range" min="0" max="{t['duration_ms'] // 1000}" step="1" value="0" aria-label="seek" />
 </div>
 <p class="meta"><a href="{esc(t['audio_url'])}">download / open the mp3 directly</a></p>
-<p class="sub" id="play-note">a play counts once you pass 30 seconds{" (or reach the end, for tracks under 30 seconds)" if t['duration_ms'] < 30000 else ""} — every second you listen is counted too.</p>
+<p class="sub" id="play-note">a play counts once you've listened for 30 seconds{" (or heard it through, for tracks under 30 seconds)" if t['duration_ms'] < 30000 else ""} — every second you listen is counted too.</p>
 <div id="nowbar">
 <button id="pp" type="button">play</button>
 <span class="np-title">{esc(t['title'])} — {esc(t['artist'])}</span>
