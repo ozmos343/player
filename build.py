@@ -333,7 +333,7 @@ with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
 
 # ---- css ---------------------------------------------------------------
 CSS = """*{box-sizing:border-box}
-body{background:#050505;color:#d8ffe9;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;margin:0;padding:0 16px 96px;line-height:1.5}
+body{background:#050505;color:#d8ffe9;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;margin:0 auto;padding:0 16px calc(96px + env(safe-area-inset-bottom));line-height:1.5;max-width:780px}
 body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;background:repeating-linear-gradient(0deg,rgba(0,255,102,.014) 0 1px,transparent 1px 4px)}
 a{color:#00e5d0;text-decoration:none}
 a:hover{color:#00ff66;text-decoration:underline}
@@ -347,11 +347,9 @@ details.group summary.ghead::-webkit-details-marker{display:none}
 details.group summary.ghead::before{content:"▸  ";color:#00e5d0}
 details.group[open] summary.ghead::before{content:"▾  ";color:#00e5d0}
 details.group summary.ghead .count{color:#00e5d0;font-size:14px}
-.sub{color:#9aa79f}
-.accent{color:#ff00c8}
+.sub{color:#9aa79f}.accent{color:#ff00c8}
 .cyan{color:#00e5d0}
 .green{color:#00ff66}
-header{border-bottom:1px dashed #333;padding-bottom:16px}
 #filter{width:100%;max-width:560px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit;margin-top:16px}
 #filter:focus{outline:2px solid #00ff66}
 ul.tracks{list-style:none;margin:0;padding:0}
@@ -372,9 +370,9 @@ ul.tracks li a.t:hover{color:#00ff66}
 .meta b{color:#d8ffe9}
 .tag{display:inline-block;border:1px solid #ff00c8;color:#ff00c8;padding:1px 8px;font-size:12px;margin-right:8px}
 .tag.cyan{border-color:#00e5d0;color:#00e5d0}
-#nowbar{position:fixed;left:0;right:0;bottom:0;background:#0a0a0a;border-top:1px solid #00e5d0;padding:10px 16px;display:flex;gap:16px;align-items:center;z-index:60}
+#nowbar{position:fixed;left:0;right:0;bottom:0;background:#0a0a0a;border-top:1px solid #00e5d0;border-radius:14px 14px 0 0;box-shadow:0 -8px 28px rgba(0,0,0,.65);padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:flex;gap:16px;align-items:center;z-index:60}
 #nowbar .np-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d8ffe9}
-#nowbar button{background:#00ff66;color:#050505;border:0;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+#nowbar button{background:#00ff66;color:#050505;border:0;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer;min-height:48px;border-radius:8px}
 #nowbar button:hover{background:#00e5d0}
 #nowbar a{color:#00e5d0}
 select,input[type=number]{background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:8px 10px;font:inherit}
@@ -390,7 +388,7 @@ footer{margin-top:48px;border-top:1px dashed #333;padding-top:12px;color:#9aa79f
 #nowbar .np-title a{color:#d8ffe9}
 ul.tracks li.playing a.t{color:#00ff66}
 ul.tracks li.playing a.t::before{content:"▶ ";color:#00ff66}
-.add-btn{background:none;border:1px solid #222;color:#00e5d0;font:inherit;cursor:pointer;padding:0 8px;margin-left:8px;min-height:28px}
+.add-btn{background:none;border:1px solid #222;color:#00e5d0;font:inherit;cursor:pointer;padding:0 10px;margin-left:8px;min-height:36px;border-radius:8px}
 .add-btn:hover{border-color:#00ff66;color:#00ff66}
 #playlists{margin:24px 0}
 #playlists ul{list-style:none;margin:0;padding:0}
@@ -402,29 +400,40 @@ ul.tracks li.playing a.t::before{content:"▶ ";color:#00ff66}
 #pl-create{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
 #pl-create input{flex:1;min-width:180px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit}
 /* top bar: hamburger drawer left, la.playa wordmark, 3-dot menu right.
-   both menus are <details>, so the nav works with no javascript — the
-   drawer is a plain list of links, the 3-dot items that need js
-   (filter, select all) simply do nothing without it, and settings is
-   a plain link. */
-.topbar{display:flex;align-items:center;gap:12px;border-bottom:1px dashed #333;padding:12px 0;position:relative}
+   an app bar, not a page header: sticky to the top, solid background,
+   safe-area top padding, thumb-sized buttons. both menus are
+   <details>, so the nav works with no javascript — the drawer is a
+   plain list of links, the 3-dot items that need js (filter, select
+   all) simply do nothing without it, and settings is a plain link. */
+.topbar{position:sticky;top:0;z-index:65;display:flex;align-items:center;gap:12px;background:#050505;border-bottom:1px solid #1c1c1c;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;margin:0 -16px}
 .wordmark{color:#00ff66;font-size:28px;letter-spacing:.04em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:flick 9s infinite}
 .wordmark:hover{color:#00ff66;text-decoration:none}
 .wordmark a{color:#00ff66;text-decoration:none}
 h1.wordmark{margin:0;font-size:28px}
 .menu{position:relative;flex:none}
-.menu summary{list-style:none;cursor:pointer;color:#00e5d0;font-size:22px;line-height:1;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid #00e5d0;background:#0a0a0a;padding:0 10px}
+.menu summary{list-style:none;cursor:pointer;color:#00e5d0;font-size:22px;line-height:1;min-width:48px;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid #00e5d0;border-radius:10px;background:#0a0a0a;padding:0 10px;transition:border-color .15s,color .15s,background .15s;-webkit-tap-highlight-color:transparent}
 .menu summary::-webkit-details-marker{display:none}
 .menu summary:hover{border-color:#00ff66;color:#00ff66}
-.menu .drawer{position:absolute;top:calc(100% + 8px);left:0;background:#0a0a0a;border:1px solid #00ff66;z-index:70;min-width:220px;padding:8px}
+.menu summary:active{background:#131a13}
+.menu .drawer{position:absolute;top:calc(100% + 8px);left:0;background:#0a0a0a;border:1px solid #00ff66;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.7);z-index:70;min-width:280px;max-width:86vw;padding:8px}
+.menu[open ] .drawer{animation:menu-in .18s ease}
+@keyframes menu-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
 .menu.dots .drawer{left:auto;right:0}
-.menu .drawer a,.menu .drawer button{display:block;width:100%;background:none;border:0;color:#d8ffe9;font:inherit;cursor:pointer;padding:10px 8px;text-align:left;text-decoration:none}
+.menu .drawer a,.menu .drawer button{display:flex;align-items:center;width:100%;min-height:48px;background:none;border:0;border-radius:8px;color:#d8ffe9;font:inherit;font-size:16px;cursor:pointer;padding:10px 12px;text-align:left;text-decoration:none;transition:background .15s,color .15s}
 .menu .drawer a:hover,.menu .drawer button:hover{background:#131a13;color:#00ff66;text-decoration:none}
+.menu .drawer a:active,.menu .drawer button:active{background:#0d2b18}
+.drawer-head{display:block;color:#00ff66;font-size:13px;letter-spacing:.08em;padding:8px 12px 4px}
 #filter-wrap{margin-top:16px}
 #filter-wrap[hidden]{display:none}
+#filter{min-height:48px}
 /* playlists: the track expander inside each playlist row */
 #playlists li .pl-tracks{flex:1 1 100%}
 .pl-tracks summary{cursor:pointer;color:#00e5d0;padding:6px 0;min-height:36px}
 .pl-tracks summary:hover{color:#00ff66}
+/* tap feedback: rows press like app list rows, not web links */
+ul.tracks li:active,ul.queue li:active{background:#0d2b18}
+button{transition:background .15s,color .15s,border-color .15s}
+a{transition:color .15s}
 #pl-chooser{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#0a0a0a;border:1px solid #00ff66;padding:16px;z-index:70;max-width:90vw;width:360px}
 #pl-chooser h3{margin:0 0 12px;color:#00ff66;font-size:16px}
 #pl-chooser ul{list-style:none;margin:0 0 12px;padding:0}
@@ -435,7 +444,7 @@ h1.wordmark{margin:0;font-size:28px}
 #pl-chooser input{flex:1;min-width:0;background:#050505;color:#d8ffe9;border:1px solid #00e5d0;padding:8px 10px;font:inherit}
 #pl-chooser .close{margin-top:12px;background:#0a0a0a;color:#9aa79f;border:1px solid #333;font:inherit;cursor:pointer;padding:6px 12px}
 /* table rows: the whole row is the tap target, not just the words */
-ul.tracks li{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #111;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+ul.tracks li{display:flex;align-items:center;gap:8px;padding:12px 4px;border-bottom:1px solid #111;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 ul.tracks li a.t{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:10px;align-items:baseline;color:#d8ffe9}
 ul.tracks li a.t.has-artist{grid-template-columns:minmax(0,1fr) auto auto auto auto}
 ul.tracks li .t-artist{color:#9aa79f;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
@@ -461,7 +470,7 @@ ul.tracks li.pg-hidden{display:none}
    and always visible. the queue is NOT listed here: it lives in the
    slide-up sheet, opened from the queue button in the bottom bar. */
 #fs{position:fixed;inset:0;background:#050505;z-index:80;display:flex;flex-direction:column}
-#fs .fs-top{padding:16px 16px 0;max-width:640px;width:100%;margin:0 auto}
+#fs .fs-top{padding:calc(16px + env(safe-area-inset-top)) 16px 0;max-width:640px;width:100%;margin:0 auto}
 #fs .fs-mid{flex:1;overflow-y:auto;padding:0 16px;max-width:640px;width:100%;margin:0 auto}
 #fs .fs-bottom{flex:none;border-top:1px solid #00e5d0;background:#0a0a0a;padding:12px 16px calc(12px + env(safe-area-inset-bottom));max-width:640px;width:100%;margin:0 auto}
 #fs-close{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 16px;min-height:44px}
@@ -495,7 +504,7 @@ ul.tracks li.pg-hidden{display:none}
 #nowbar button#nb-queue{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0}
 /* queue rows: the same table as the track lists */
 ul.queue{list-style:none;margin:0;padding:0}
-ul.queue li{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #111;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+ul.queue li{display:flex;align-items:center;gap:8px;padding:12px 4px;border-bottom:1px solid #111;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 ul.queue li a.t{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:baseline;color:#d8ffe9}
 ul.queue li a.t:hover{color:#00ff66}
 ul.queue li .t-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -544,7 +553,7 @@ ul.queue li.played a.t{color:#9aa79f}
 #ctx button:hover{background:#131a13;color:#00ff66}
 #ctx button:disabled{color:#555;cursor:default}
 #toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);background:#0a0a0a;border:1px solid #00e5d0;color:#d8ffe9;padding:10px 16px;z-index:95;max-width:90vw}
-#selbar{position:fixed;left:0;right:0;bottom:0;background:#0a0a0a;border-top:1px solid #ff00c8;padding:10px 16px;display:flex;gap:10px;align-items:center;z-index:65;flex-wrap:wrap}
+#selbar{position:fixed;left:0;right:0;bottom:0;background:#0a0a0a;border-top:1px solid #ff00c8;padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;z-index:65;flex-wrap:wrap}
 #selbar button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 14px;min-height:44px}
 #selbar button:hover{border-color:#00ff66;color:#00ff66}
 #selbar .sel-count{flex:1;color:#d8ffe9}
@@ -578,7 +587,7 @@ def head(title, desc, url, og_img):
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}" />
 <meta property="og:type" content="website" />
@@ -706,7 +715,7 @@ def site_header(with_more=False, wordmark_h1=False):
             '<a href="/settings/">settings</a></div></details>') if with_more else ''
     return (f'<header class="topbar">'
             f'<details class="menu" id="nav-menu"><summary aria-label="menu">&#9776;</summary>'
-            f'<nav class="drawer" aria-label="browse">'
+            f'<nav class="drawer" aria-label="browse"><span class="drawer-head">la.playa</span>'
             f'<a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a>'
             f'<a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a>'
             f'<a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a>'

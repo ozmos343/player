@@ -1389,9 +1389,12 @@
   // dismiss overlays
   document.addEventListener('click', function (ev) {
     if (ctxEl && !ctxEl.hidden && !ctxEl.contains(ev.target)) closeCtx();
+    // tapping outside a header menu closes it, like a native drawer.
+    if (!ev.target.closest('#nav-menu, #more-menu')) closeMenus();
   });
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
+      closeMenus();
       if (sheetOpen()) { closeSheet(); return; }
       if (fsEl && !fsEl.hidden) closeFS();
       closeCtx();
