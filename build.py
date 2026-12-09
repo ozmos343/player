@@ -482,6 +482,8 @@ ul.queue li.played a.t{color:#9aa79f}
 #add-queue-list .st{font-size:12px;padding:1px 8px;border:1px solid #00e5d0;color:#00e5d0;white-space:nowrap}
 #add-queue-list .st.failed{border-color:#ff00c8;color:#ff00c8}
 #add-queue-list .st.done{border-color:#00ff66;color:#00ff66}
+#add-queue-list .st.downloading{border-color:#ffb000;color:#ffb000}
+#add-queue-list .st.tagging{border-color:#00e5d0;color:#00e5d0}
 #add-pass{border:1px dashed #ff00c8;padding:16px;margin:16px 0;max-width:640px}
 #add-pass input{background:#0a0a0a;color:#d8ffe9;border:1px solid #ff00c8;padding:10px 12px;font:inherit;margin-right:8px}
 #add-pass button{background:#ff00c8;color:#050505;border:0;font:inherit;font-weight:700;cursor:pointer;padding:10px 16px;min-height:44px}
