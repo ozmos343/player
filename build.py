@@ -7,6 +7,16 @@ Seed (nothing else):
 
 Output: one combined data.json + index + one static page per track + recaps shell.
 Run from anywhere; writes into ~/workspace/vercel-apps/player/.
+
+Instance-specific hosts are env vars, defaulting to the live values:
+- PLAYER_AUDIO_HOST (default https://audio.casuconsulto.click) — baked
+  into the suno audio_url values build.py constructs. note: the 626
+  soundcloud audio_url values pass through verbatim from the music
+  source data (vercel-apps/music/data.json) and do NOT follow this var
+  — a fork needs its own music source data, or the soundcloud tracks
+  keep pointing at oz's audio host.
+- PLAYER_SITE_URL (default https://tunes.casuconsulto.click) — og urls
+  and every track/artist page url
 """
 import html
 import json
@@ -22,8 +32,8 @@ MUSIC_DATA = os.path.join(HOME, "workspace/vercel-apps/music/data.json")
 SUNO_DATA = os.path.join(HOME, "workspace/vercel-apps/suno-explorer/assets/data.json")
 V45_LIST = os.path.join(HOME, "workspace/.suno-upload/v45.txt")
 PUB_LIST = os.path.join(HOME, "workspace/.suno-upload/published.txt")
-AUDIO_HOST = "https://audio.casuconsulto.click"
-SITE = "https://tunes.casuconsulto.click"  # custom subdomain, oz's call Dec 7 2026
+AUDIO_HOST = os.environ.get("PLAYER_AUDIO_HOST", "https://audio.casuconsulto.click")
+SITE = os.environ.get("PLAYER_SITE_URL", "https://tunes.casuconsulto.click")  # custom subdomain, oz's call Dec 7 2026
 
 UUID_RE = re.compile(r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]\.mp3$")
 

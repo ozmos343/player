@@ -82,6 +82,20 @@ from the two source indexes, plus the suno db match (see above).
 api/player/_meta.js and api/player/_ids.js are generated too — do not
 hand-edit them.
 
+## config
+
+- `PLAYER_AUDIO_HOST` — the audio host `build.py` bakes into the suno
+  `audio_url` values. default `https://audio.casuconsulto.click`.
+  note: the 626 soundcloud `audio_url` values pass through verbatim
+  from the music source data (`vercel-apps/music/data.json`) and do not
+  follow this var — a fork needs its own music source data, or the
+  soundcloud tracks keep pointing at oz's audio host.
+- `PLAYER_SITE_URL` — this site's own url: og urls and every
+  track/artist page url `build.py` generates. default
+  `https://tunes.casuconsulto.click`.
+- `VERCEL_SCOPE` — the vercel scope in the deploy line above
+  (default `ozmos`).
+
 ## deploy
 
 real vercel cli from a clean temp dir (index.html + data.json + assets/ +
