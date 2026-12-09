@@ -23,7 +23,9 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import urllib.parse
+import urllib.request
 from collections import OrderedDict
 
 HOME = os.path.expanduser("~")
@@ -34,6 +36,8 @@ V45_LIST = os.path.join(HOME, "workspace/.suno-upload/v45.txt")
 PUB_LIST = os.path.join(HOME, "workspace/.suno-upload/published.txt")
 AUDIO_HOST = os.environ.get("PLAYER_AUDIO_HOST", "https://audio.casuconsulto.click")
 SITE = os.environ.get("PLAYER_SITE_URL", "https://tunes.casuconsulto.click")  # custom subdomain, oz's call Dec 7 2026
+ADD_SERVICE_URL = os.environ.get("ADD_SERVICE_URL", "https://add.casuconsulto.click")
+ADDED_CACHE = os.path.join(SRC, "added.json")
 
 UUID_RE = re.compile(r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]\.mp3$")
 
@@ -67,6 +71,47 @@ def load_suno_files():
     return out
 
 
+def load_added():
+    """completed /add downloads, from the tunes-add service.
+
+    the service is the source of truth (GET {ADD_SERVICE_URL}/api/
+    library.json). fetched at build time and cached locally as added.json
+    so a build never silently drops the added tracks: if the fetch fails
+    and a cache exists, warn and use the cache; if the fetch fails and
+    there is no cache, fail loudly instead of building without them.
+    entries: id (yt:<vid> or sc:<tid>), title, artist, album, duration
+    (seconds), audio_url, cover_url (or null), added_at, origin_url,
+    source. duration defensively accepts milliseconds too (>10000).
+    """
+    data = None
+    try:
+        req = urllib.request.Request(ADD_SERVICE_URL.rstrip("/") + "/api/library.json")
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = json.load(r)
+        assert isinstance(data, list), "library.json is not a list"
+        with open(ADDED_CACHE, "w") as f:
+            json.dump(data, f, indent=1)
+            f.write("\n")
+    except Exception as e:
+        if os.path.exists(ADDED_CACHE):
+            print(f"warn: could not fetch added list from {ADD_SERVICE_URL} ({e}); using cache", file=sys.stderr)
+            data = json.load(open(ADDED_CACHE))
+        else:
+            raise SystemExit(f"cannot fetch added list from {ADD_SERVICE_URL} and no cache at {ADDED_CACHE}: {e}")
+    out = []
+    seen = set()
+    for e in data:
+        for k in ("id", "title", "artist", "duration", "audio_url", "source"):
+            assert k in e, f"added entry missing {k}: {e}"
+        assert e["source"] in ("youtube", "soundcloud"), f"bad added source: {e['source']}"
+        if e["id"] in seen:
+            print(f"warn: duplicate added id {e['id']}, keeping first", file=sys.stderr)
+            continue
+        seen.add(e["id"])
+        out.append(e)
+    return out
+
+
 # ---- combined index ----------------------------------------------------
 music = json.load(open(MUSIC_DATA))
 assert len(music) == 626, len(music)
@@ -78,6 +123,11 @@ assert len(suno_pub) == 606, len(suno_pub)
 suno_files = load_suno_files()
 assert len(suno_files) == 606, len(suno_files)
 
+added = load_added()
+print(f"added: {len(added)} tracks from {ADD_SERVICE_URL} "
+      f"({sum(1 for e in added if e['source'] == 'youtube')} youtube, "
+      f"{sum(1 for e in added if e['source'] == 'soundcloud')} soundcloud)")
+
 tracks = []
 for t in music:
     tracks.append({
@@ -85,6 +135,8 @@ for t in music:
         "slug": f"sc-{t['sc_id']}",
         "title": t["title"],
         "artist": t["account"],
+        "album": None,
+        "cover_url": None,
         "duration_ms": int(t["duration_ms"]),
         "audio_url": t["audio_url"],
         "source": "soundcloud",
@@ -104,6 +156,8 @@ for s in suno_pub:
         "slug": f"suno-{clip}",
         "title": s["title"],
         "artist": "suno",
+        "album": None,
+        "cover_url": None,
         "duration_ms": int(round(float(s["duration"]) * 1000)),
         "audio_url": f"{AUDIO_HOST}/suno/{group}/{urllib.parse.quote(base)}",
         "source": "suno",
@@ -113,9 +167,45 @@ for s in suno_pub:
         "model": s.get("model"),
     })
 assert v45_n == 71, v45_n
-assert len(tracks) == 1232, len(tracks)
 
-# order: soundcloud by account then title, suno newest first (reverse chronological)
+# added tracks (from /add): youtube gets its own section; soundcloud
+# downloads join the soundcloud section under their uploader. ids are
+# yt:<video_id> / sc:<track_id> — a download of a track already in the
+# seed is refused by the service's dedup, but assert here too so a
+# stale cache can never silently double a track.
+_seed_ids = {t["id"] for t in tracks}
+for e in added:
+    assert e["id"] not in _seed_ids, f"added track already in the library: {e['id']}"
+    dur_s = float(e["duration"])
+    if dur_s > 10000:  # milliseconds, not seconds
+        dur_s = dur_s / 1000.0
+    tracks.append({
+        "id": e["id"],
+        "slug": ("yt-" if e["source"] == "youtube" else "sc-") + e["id"].split(":", 1)[1],
+        "title": e["title"],
+        "artist": e["artist"],
+        "album": (e.get("album") or "").strip() or None,
+        "cover_url": e.get("cover_url") or None,
+        "duration_ms": int(round(dur_s * 1000)),
+        "audio_url": e["audio_url"],
+        "source": e["source"],
+        "suno_group": None,
+        "permalink_url": e.get("origin_url") or e["audio_url"],
+        "created_at": e.get("added_at"),
+        "added": True,
+    })
+assert len(tracks) == 1232 + len(added), len(tracks)
+
+# counts (dynamic now — the added tracks move the totals).
+SC_N = len([t for t in tracks if t["source"] == "soundcloud"])
+SUNO_N = len([t for t in tracks if t["source"] == "suno"])
+YT_N = len([t for t in tracks if t["source"] == "youtube"])
+TOTAL_N = len(tracks)
+
+# order: soundcloud by account then title, suno newest first (reverse
+# chronological), youtube newest first by added_at.
+sc_seed = sorted([t for t in tracks if t["source"] == "soundcloud" and not t.get("added")],
+                 key=lambda t: (t["artist"].lower(), t["title"].lower()))
 sc = sorted([t for t in tracks if t["source"] == "soundcloud"],
             key=lambda t: (t["artist"].lower(), t["title"].lower()))
 su_v45 = sorted(sorted([t for t in tracks if t.get("suno_group") == "v45-originals"],
@@ -124,7 +214,9 @@ su_v45 = sorted(sorted([t for t in tracks if t.get("suno_group") == "v45-origina
 su_pub = sorted(sorted([t for t in tracks if t.get("suno_group") == "published"],
                        key=lambda t: t["title"].lower()),
                 key=lambda t: t.get("created_at") or "", reverse=True)
-tracks = sc + su_v45 + su_pub
+yt = sorted([t for t in tracks if t["source"] == "youtube"],
+            key=lambda t: t.get("created_at") or "", reverse=True)
+tracks = sc + su_v45 + su_pub + yt
 
 # next/prev links follow data.json order
 for i, t in enumerate(tracks):
@@ -180,11 +272,13 @@ def suno_match(sc_tracks):
     return matched, ambiguous, db_n, up_n, db_max
 
 
-_sc_match, _sc_amb, _db_n, _db_up, _db_max = suno_match(sc)
+# the match runs on the seeded soundcloud tracks only — /add downloads
+# are not suno clips and are skipped (the count stays 64/626).
+_sc_match, _sc_amb, _db_n, _db_up, _db_max = suno_match(sc_seed)
 for t in tracks:
     if t["id"] in _sc_match:
         t["suno_clip_id"] = _sc_match[t["id"]]
-print(f"suno match: {len(_sc_match)}/{len(sc)} soundcloud tracks matched a suno clip "
+print(f"suno match: {len(_sc_match)}/{len(sc_seed)} soundcloud tracks matched a suno clip "
       f"({len(_sc_match)} all upload/upload; { _sc_amb} ambiguous skipped) "
       f"— db {SUNO_DB} has {_db_n} songs ({_db_up} uploads), newest {_db_max}")
 
@@ -195,7 +289,7 @@ with open(os.path.join(SRC, "data.json"), "w") as f:
 ids = sorted(t["id"] for t in tracks)
 os.makedirs(os.path.join(SRC, "api/player"), exist_ok=True)
 with open(os.path.join(SRC, "api/player/_ids.js"), "w") as f:
-    f.write("// known track ids (generated from the combined index: 626 soundcloud + 606 suno).\n")
+    f.write(f"// known track ids (generated from the combined index: {SC_N} soundcloud + {SUNO_N} suno + {YT_N} youtube).\n")
     f.write("module.exports = new Set(" + json.dumps(ids) + ");\n")
 
 # _meta.js — id -> { title, artist, source } for the play/stats api.
@@ -312,14 +406,20 @@ ul.tracks li.pg-hidden{display:none}
 #settings input[type=radio],#settings input[type=checkbox]{accent-color:#00ff66;width:18px;height:18px}
 #settings button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:36px}
 #settings button:hover{border-color:#00ff66;color:#00ff66}
-/* full-screen player overlay */
-#fs{position:fixed;inset:0;background:#050505;z-index:80;overflow-y:auto;padding:24px 16px 96px}
-#fs .fs-inner{max-width:640px;margin:0 auto}
+/* full-screen player overlay — jetaudio-like: back nav on top, song
+   info + art in the middle (scrolls), controls anchored to the bottom
+   and always visible. the queue is NOT listed here: it lives in the
+   slide-up sheet, opened from the queue button in the bottom bar. */
+#fs{position:fixed;inset:0;background:#050505;z-index:80;display:flex;flex-direction:column}
+#fs .fs-top{padding:16px 16px 0;max-width:640px;width:100%;margin:0 auto}
+#fs .fs-mid{flex:1;overflow-y:auto;padding:0 16px;max-width:640px;width:100%;margin:0 auto}
+#fs .fs-bottom{flex:none;border-top:1px solid #00e5d0;background:#0a0a0a;padding:12px 16px calc(12px + env(safe-area-inset-bottom));max-width:640px;width:100%;margin:0 auto}
 #fs-close{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 16px;min-height:44px}
 .fs-art{border:1px solid #00ff66;margin:20px 0;padding:32px 16px;text-align:center;overflow:hidden}
+.fs-art img{display:block;max-width:100%;max-height:38vh;margin:0 auto}
 .fs-art span{display:block;font-size:clamp(28px,7vw,44px);color:#00ff66;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:flick 9s infinite}
 #fs h2{border:0;margin:8px 0 4px;font-size:clamp(20px,5vw,28px)}
-.fs-controls{display:flex;gap:10px;align-items:center;margin:16px 0;flex-wrap:wrap}
+.fs-controls{display:flex;gap:10px;align-items:center;margin:12px 0;flex-wrap:wrap}
 .fs-controls button{background:#00ff66;color:#050505;border:0;font:inherit;font-weight:700;cursor:pointer;min-height:64px;padding:0 16px;font-size:17px}
 .fs-controls button:hover{background:#00e5d0}
 .fs-controls button.small{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;min-height:48px;font-size:14px}
@@ -327,13 +427,22 @@ ul.tracks li.pg-hidden{display:none}
 .fs-seek{height:44px}
 #fs-share,#fs-queue-btn{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:10px 16px;min-height:48px}
 #fs-share:hover,#fs-queue-btn:hover{border-color:#00ff66;color:#00ff66}
-#fs-queue li.played button{color:#9aa79f}
-/* queue view: a full-screen overlay like the player, its own screen */
-#qv{position:fixed;inset:0;background:#050505;z-index:85;overflow-y:auto;padding:24px 16px 96px}
-#qv .qv-inner{max-width:640px;margin:0 auto}
-#qv-back{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 16px;min-height:44px}
-#qv-back:hover{border-color:#00ff66;color:#00ff66}
-#qv h2{border:0;margin:16px 0 4px;font-size:clamp(20px,5vw,28px)}
+#fs .fs-bottom .jp-time{margin:0 0 4px}
+/* queue sheet: a bottom sheet, hidden unless engaged. slides up from
+   the bottom, sits above the full-screen player so it can open from
+   there too. the list scrolls inside; the handle chevron dismisses it,
+   as does the backdrop. */
+#qs-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:84}
+#qsheet{position:fixed;left:0;right:0;bottom:0;max-height:78dvh;background:#0a0a0a;border-top:1px solid #00ff66;z-index:85;display:flex;flex-direction:column;transform:translateY(102%);transition:transform .25s ease;padding-bottom:env(safe-area-inset-bottom)}
+#qsheet.open{transform:translateY(0)}
+#qsheet .qs-handle{text-align:center;padding:4px 0 0}
+#qs-close{background:none;border:0;color:#00e5d0;font:inherit;font-size:22px;cursor:pointer;padding:4px 24px;min-height:36px}
+#qsheet .qs-head{max-width:640px;width:100%;margin:0 auto;padding:0 16px}
+#qsheet .qs-head h2{border:0;margin:0 0 4px;font-size:clamp(20px,5vw,28px)}
+#qs-open-player{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 14px;min-height:44px}
+#qs-open-player:hover{border-color:#00ff66;color:#00ff66}
+#qs-list{flex:1;overflow-y:auto;max-width:640px;width:100%;margin:0 auto;padding:0 16px 16px}
+#nowbar button#nb-queue{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0}
 /* queue rows: the same table as the track lists */
 ul.queue{list-style:none;margin:0;padding:0}
 ul.queue li{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #111;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -345,11 +454,37 @@ ul.queue li .dur{color:#9aa79f;white-space:nowrap}
 ul.queue li.playing{background:#0d2b18}
 ul.queue li.playing a.t{color:#00ff66}
 ul.queue li.played a.t{color:#9aa79f}
-#fs-queue{margin:0;padding-left:24px}
-#fs-queue li{padding:6px 0;border-bottom:1px solid #111}
-#fs-queue li button{background:none;border:0;color:#d8ffe9;font:inherit;cursor:pointer;padding:0;text-align:left}
-#fs-queue li button:hover{color:#00ff66}
-#fs-queue li.now{color:#00ff66}
+/* albums */
+.album-list{list-style:none;margin:0;padding:0}
+.album-list li{padding:8px 0;border-bottom:1px solid #111;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.album-list li .count{color:#00e5d0;font-size:14px}
+.album-list li .artist{color:#9aa79f;font-size:14px}
+.album-cover{max-width:320px;border:1px solid #00ff66;margin:16px 0;display:block}
+/* add page: search + download queue + disk */
+#add-disk{border:1px dashed #333;padding:12px 16px;margin:16px 0;max-width:640px}
+#add-disk .bar{height:10px;background:#111;margin:8px 0}
+#add-disk .bar i{display:block;height:100%;background:#00ff66}
+#add-search{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0;max-width:640px}
+#add-search input{flex:1;min-width:200px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit}
+#add-search button,#add-playlist button{background:#00ff66;color:#050505;border:0;font:inherit;font-weight:700;cursor:pointer;padding:10px 16px;min-height:44px}
+#add-playlist{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0;max-width:640px}
+#add-playlist input{flex:1;min-width:200px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit}
+#add-results{list-style:none;margin:0;padding:0;max-width:640px}
+#add-results li{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #111}
+#add-results img{width:96px;height:54px;object-fit:cover;flex:none;border:1px solid #222}
+#add-results .r-meta{flex:1;min-width:0}
+#add-results .r-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#add-results .r-sub{color:#9aa79f;font-size:12px}
+#add-results button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 14px;min-height:44px;flex:none}
+#add-results button:disabled{color:#555;border-color:#333;cursor:default}
+#add-queue-list{list-style:none;margin:0;padding:0;max-width:640px}
+#add-queue-list li{padding:8px 0;border-bottom:1px solid #111;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#add-queue-list .st{font-size:12px;padding:1px 8px;border:1px solid #00e5d0;color:#00e5d0;white-space:nowrap}
+#add-queue-list .st.failed{border-color:#ff00c8;color:#ff00c8}
+#add-queue-list .st.done{border-color:#00ff66;color:#00ff66}
+#add-pass{border:1px dashed #ff00c8;padding:16px;margin:16px 0;max-width:640px}
+#add-pass input{background:#0a0a0a;color:#d8ffe9;border:1px solid #ff00c8;padding:10px 12px;font:inherit;margin-right:8px}
+#add-pass button{background:#ff00c8;color:#050505;border:0;font:inherit;font-weight:700;cursor:pointer;padding:10px 16px;min-height:44px}
 /* context menu + toast + multi-select bar */
 #ctx{position:fixed;z-index:90;background:#0a0a0a;border:1px solid #00ff66;padding:8px;min-width:240px;max-width:90vw}
 #ctx h3{margin:0 0 8px;color:#00ff66;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -419,10 +554,13 @@ def track_li(t, search_extra, show_artist=False):
     # data-suno-clip marks a track that is on suno — every suno track, and
     # soundcloud tracks matched to a suno clip at build time.
     # show_artist puts the artist name in the row (the flat list on
-    # /files/ has no group header to carry it).
-    src = "soundcloud" if t["source"] == "soundcloud" else "suno"
+    # /files/ has no group header to carry it). data-album / data-cover
+    # feed the albums view and the full-screen player art.
+    src = t["source"]
     clip = t.get("suno_clip_id") or (t["id"][5:] if t["source"] == "suno" else "")
     suno_attr = f' data-suno-clip="{esc(clip)}"' if clip else ""
+    album_attr = f' data-album="{esc(t.get("album") or "")}"' if t.get("album") else ""
+    cover_attr = f' data-cover="{esc(t["cover_url"])}"' if t.get("cover_url") else ""
     on_suno = '<span class="on-suno" title="also on suno">on suno</span>' if t.get("suno_clip_id") else ""
     artist = f'<span class="t-artist">{esc(t["artist"])}</span>' if show_artist else ""
     cls = "t has-artist" if show_artist else "t"
@@ -430,7 +568,7 @@ def track_li(t, search_extra, show_artist=False):
         f'<li data-title="{esc(t["title"].lower())} {esc(search_extra.lower())}">'
         f'<a class="{cls}" href="/track/{t["slug"]}/" data-id="{esc(t["id"])}" '
         f'data-url="{esc(t["audio_url"])}" data-dur="{t["duration_ms"]}" data-artist="{esc(t["artist"])}" '
-        f'data-source="{src}"{suno_attr}>'
+        f'data-source="{src}"{suno_attr}{album_attr}{cover_attr}>'
         f'<span class="t-title">{esc(t["title"])}</span>{artist}'
         f'<span class="src">{src}</span>{on_suno}'
         f'<span class="dur">[{dur(t["duration_ms"])}]</span></a></li>'
@@ -441,27 +579,54 @@ def slugify(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "artist"
 
 
-# artists: one page per soundcloud account (28) + suno. slugs must be unique.
-artist_names = sorted({t["artist"] for t in sc}) + ["suno"]
+# artists: one page per artist — soundcloud accounts, soundcloud
+# uploaders from /add, youtube artists from /add — plus suno as one
+# artist. slugs must be unique.
+non_suno = [t for t in tracks if t["source"] != "suno"]
+artist_names = sorted({t["artist"] for t in non_suno}) + ["suno"]
 artist_slug = {a: slugify(a) for a in artist_names}
 assert len(set(artist_slug.values())) == len(artist_slug), "artist slug collision"
 
-accounts = sorted({t["artist"] for t in sc})
 artist_tracks = {}
-for a in accounts:
-    artist_tracks[a] = [t for t in sc if t["artist"] == a]
-artist_tracks["suno"] = su_v45 + su_pub
+for a in artist_names:
+    if a == "suno":
+        artist_tracks[a] = su_v45 + su_pub
+    else:
+        artist_tracks[a] = [t for t in non_suno if t["artist"] == a]
+
+# soundcloud section on the index: seeded accounts + /add uploaders.
+sc_artists = sorted({t["artist"] for t in tracks if t["source"] == "soundcloud"})
+
+# albums: keyed by (artist, album). no album tag -> "Unknown Album",
+# like any other media player — the track still sits under its artist.
+UNKNOWN_ALBUM = "Unknown Album"
+albums = {}
+for t in tracks:
+    alb = (t.get("album") or "").strip() or UNKNOWN_ALBUM
+    albums.setdefault((t["artist"], alb), []).append(t)
+album_keys = sorted(albums.keys(), key=lambda k: (k[0].lower(), k[1].lower()))
+album_slug = {}
+for a, alb in album_keys:
+    base = slugify(a + " - " + alb)
+    slug = base
+    n = 2
+    while slug in album_slug.values():
+        slug = f"{base}-{n}"
+        n += 1
+    album_slug[(a, alb)] = slug
 
 
 # ---- shared nav --------------------------------------------------------
-# library · files · artists · queue · settings · recaps. the queue item
-# points at /#queue: on pages with the player it opens the queue view in
-# place (index-player.js intercepts it); anywhere else it takes you to
-# the library, which opens the queue view from the hash on load.
+# library · files · artists · albums · queue · settings · recaps · add.
+# the queue item points at /#queue: on pages with the player it opens
+# the queue sheet in place (index-player.js intercepts it); anywhere
+# else it takes you to the library, which opens the sheet from the hash
+# on load.
 def nav_row():
     return ('<nav class="nav"><a href="/">library</a> &middot; <a href="/files/">files</a> &middot; <a href="/artists/">artists</a> &middot; '
+            '<a href="/albums/">albums</a> &middot; '
             '<a href="/#queue" id="nav-queue">queue</a> &middot; <a href="/settings/">settings</a> &middot; '
-            '<a href="/recaps/">recaps</a></nav>')
+            '<a href="/recaps/">recaps</a> &middot; <a href="/add/">add</a></nav>')
 
 
 # ---- settings markup (lives on /settings/ now, not on the index) ------
@@ -477,13 +642,15 @@ def settings_markup():
 </section>"""
 
 
-# ---- shared player chrome (index + artist pages) -----------------------
+# ---- shared player chrome (index + artist/album/add pages) ------------
 # the same ids everywhere, so assets/index-player.js works unmodified on
 # any page that carries the chrome. track pages do NOT use this chrome.
-# the queue view (#qv) is a full-screen overlay like the player (#fs):
-# its own screen, opened from the player or the nav, with a back button
-# that returns to the player — a separate page would stop playback and
-# lose the in-memory queue.
+# the queue is a bottom sheet (#qsheet), hidden by default and revealed
+# only when engaged — tap the now-bar / its chevron, the nav queue item,
+# or the queue button in the full-screen player. it is never on screen
+# uninvited: no inline queue list in the full-screen player, no queue
+# section on browsing pages. a separate page would stop playback and
+# lose the in-memory queue, so the sheet is an overlay like the player.
 def player_chrome():
     return f"""{nav_row()}
 <div class="toolbar"><button id="sel-toggle" type="button">select tracks</button><span class="sub">multi-select: pick several, then play / add to queue / add to playlist from the bar below.</span></div>
@@ -500,14 +667,18 @@ def player_chrome():
 <span class="np-title" id="nb-title">nothing playing</span>
 <span class="jp-time"><span id="nb-elapsed">0:00</span> / <span id="nb-total">0:00</span></span>
 <input id="nb-seek" class="jp-seek" type="range" min="0" max="0" step="1" value="0" aria-label="seek" />
+<button id="nb-queue" type="button" aria-label="show queue">&uarr;</button>
 </div>
 <audio id="player" preload="metadata"></audio>
 <div id="fs" hidden role="dialog" aria-label="now playing">
-<div class="fs-inner">
-<button id="fs-close" type="button">close &darr;</button>
-<div class="fs-art" aria-hidden="true"><span id="fs-art-title">player_</span></div>
+<div class="fs-top"><button id="fs-close" type="button">&larr; back</button></div>
+<div class="fs-mid">
+<div class="fs-art" aria-hidden="true"><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">player_</span></div>
 <h2 id="fs-title">nothing playing</h2>
 <p class="sub" id="fs-artist"></p>
+<p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button></p>
+</div>
+<div class="fs-bottom">
 <p class="jp-time"><span id="fs-elapsed">0:00</span> / <span id="fs-total">0:00</span></p>
 <input id="fs-seek" class="jp-seek fs-seek" type="range" min="0" max="0" step="1" value="0" aria-label="seek" />
 <div class="fs-controls">
@@ -517,18 +688,14 @@ def player_chrome():
 <button id="fs-next" type="button" aria-label="next">&rarr;</button>
 <button id="fs-repeat" class="small" type="button">repeat off</button>
 </div>
-<p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button> <button id="fs-queue-btn" type="button">queue</button></p>
-<h3>up next</h3>
-<ol id="fs-queue"></ol>
+<p><button id="fs-queue-btn" type="button">queue &uarr;</button></p>
 </div>
 </div>
-<div id="qv" hidden role="dialog" aria-label="queue">
-<div class="qv-inner">
-<button id="qv-back" type="button">&larr; back to player</button>
-<h2>queue</h2>
-<p class="sub" id="qv-now">nothing playing — tap a track to start.</p>
-<ul class="queue" id="qv-list"></ul>
-</div>
+<div id="qs-backdrop" hidden></div>
+<div id="qsheet" hidden role="dialog" aria-label="queue">
+<div class="qs-handle"><button id="qs-close" type="button" aria-label="close queue">&or;</button></div>
+<div class="qs-head"><h2>queue</h2><p class="sub" id="qs-now">nothing playing — tap a track to start.</p><button id="qs-open-player" type="button">open player</button></div>
+<ul class="queue" id="qs-list"></ul>
 </div>
 <div id="ctx" hidden role="menu"></div>
 <div id="toast" hidden></div>
@@ -551,10 +718,10 @@ def player_chrome():
 sections = []
 sc_rows = "\n".join(
     f'<li data-title="{esc(a.lower())}"><a href="/artist/{artist_slug[a]}/">{esc(a)} <span class="count">({plural(len(artist_tracks[a]))})</span></a></li>'
-    for a in accounts
+    for a in sc_artists
 )
 sections.append(
-    f'<div id="sc-artists">\n<h2>soundcloud <span class="count">(626 tracks)</span></h2>\n'
+    f'<div id="sc-artists">\n<h2>soundcloud <span class="count">({plural(SC_N)})</span></h2>\n'
     f'<ul class="artist-rows">\n{sc_rows}\n</ul>\n</div>'
 )
 
@@ -570,12 +737,33 @@ for label, group, lst in [("suno — v45 originals", "v45-originals", su_v45),
         f'<ul class="tracks">\n{items}\n</ul>\n</details>'
     )
 
-index_desc = "player — oz's own music, every play counted. 626 soundcloud tracks and 606 published suno tracks, with year-end recaps."
+# youtube downloads from /add: their own group, newest first, artist in
+# the row (the group is mixed artists, unlike the suno groups).
+if yt:
+    yt_items = "\n".join(track_li(t, t["artist"], show_artist=True) for t in yt)
+    sections.append(
+        f'<details class="group" data-group="youtube" id="youtube">\n'
+        f'<summary class="ghead">youtube <span class="count">({plural(len(yt))})</span></summary>\n'
+        f'<ul class="tracks">\n{yt_items}\n</ul>\n</details>'
+    )
+
+
+def counts_line():
+    parts = [f"{TOTAL_N} tracks", f"{SC_N} soundcloud", f"{SUNO_N} suno"]
+    if YT_N:
+        parts.append(f"{YT_N} youtube")
+    return " &middot; ".join(parts)
+
+
+index_desc = (f"player — oz's own music, every play counted. {SC_N} soundcloud tracks and "
+              f"{SUNO_N} published suno tracks"
+              + (f" and {YT_N} youtube tracks" if YT_N else "")
+              + ", with year-end recaps.")
 index_html = head("player — oz's music, counted", index_desc, SITE + "/", OG) + f"""<body>
 <header>
 <h1 class="glitch">player<span class="accent">_</span></h1>
 <p class="sub">oz's own music, every play counted.<br/>
-1232 tracks &middot; 626 soundcloud &middot; 606 suno &middot; <a href="/recaps/">recaps</a> &middot; <a href="/artists/">artists</a> &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap an artist to visit their page &middot; tap a group to open it &middot; tap a track to play it here</p>
+{counts_line()} &middot; <a href="/recaps/">recaps</a> &middot; <a href="/artists/">artists</a> &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap an artist to visit their page &middot; tap a group to open it &middot; tap a track to play it here</p>
 <input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
 </header>
 {player_chrome()}
@@ -594,19 +782,19 @@ with open(os.path.join(SRC, "index.html"), "w") as f:
 # ---- files page --------------------------------------------------------
 # the flat list of every track, in data.json order — the view for just
 # the files. same chrome as the index (nav, now-bar, full-screen player,
-# queue view, context menu, multi-select), same table rows, same inline
+# queue sheet, context menu, multi-select), same table rows, same inline
 # play. the flat soundcloud list that used to sit on the index lives
-# here now, as one list with all 1232 tracks.
+# here now, as one list with all tracks.
 files_items = "\n".join(
     track_li(t, t["artist"] if t["source"] == "soundcloud" else "suno", show_artist=True)
     for t in tracks
 )
-files_desc = "every track in one flat list — 1232 tracks, tap one to play it here."
+files_desc = f"every track in one flat list — {TOTAL_N} tracks, tap one to play it here."
 files_html = head("files — player", files_desc, SITE + "/files/", OG) + f"""<body>
 <header>
 <h1 class="glitch">files<span class="accent">_</span></h1>
 <p class="sub">every track in one list, in library order.<br/>
-1232 tracks &middot; 626 soundcloud &middot; 606 suno &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap a track to play it here</p>
+{counts_line()} &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap a track to play it here</p>
 <input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
 </header>
 {player_chrome()}
@@ -624,7 +812,7 @@ files_html = head("files — player", files_desc, SITE + "/files/", OG) + f"""<b
 os.makedirs(os.path.join(SRC, "files"), exist_ok=True)
 with open(os.path.join(SRC, "files/index.html"), "w") as f:
     f.write(files_html)
-print("files: 1232 tracks in one flat list")
+print(f"files: {TOTAL_N} tracks in one flat list")
 
 # ---- artist pages ------------------------------------------------------
 for artist, lst in artist_tracks.items():
@@ -677,6 +865,62 @@ with open(os.path.join(SRC, "artists/index.html"), "w") as f:
     f.write(artists_html)
 print(f"artists: {len(artist_names)} pages + index")
 
+# ---- albums ------------------------------------------------------------
+# keyed by (artist, album); no album tag -> "Unknown Album". one page
+# per album + an index, same shape as artists.
+alb_rows = "\n".join(
+    f'<li><a href="/album/{album_slug[(a, alb)]}/">{esc(alb)}</a> <span class="artist">{esc(a)}</span> <span class="count">({plural(len(albums[(a, alb)]))})</span></li>'
+    for (a, alb) in album_keys
+)
+albums_html = head("albums — player", "every album in the library, one page each.", SITE + "/albums/", OG) + f"""<body>
+{nav_row()}
+<h1>albums<span class="accent">_</span></h1>
+<p class="sub">{len(album_keys)} albums, one page each. tracks with no album tag sit under their artist's Unknown Album.</p>
+<ul class="album-list">
+{alb_rows}
+</ul>
+</body>
+</html>
+"""
+os.makedirs(os.path.join(SRC, "albums"), exist_ok=True)
+with open(os.path.join(SRC, "albums/index.html"), "w") as f:
+    f.write(albums_html)
+
+for (a, alb) in album_keys:
+    slug = album_slug[(a, alb)]
+    lst = albums[(a, alb)]
+    d = os.path.join(SRC, "album", slug)
+    os.makedirs(d, exist_ok=True)
+    items = "\n".join(track_li(t, alb) for t in lst)
+    cover = next((t["cover_url"] for t in lst if t.get("cover_url")), None)
+    cover_img = f'<img class="album-cover" src="{esc(cover)}" alt="" />' if cover else ""
+    desc = f"{alb} — {a}. {len(lst)} tracks on player."
+    page = head(
+        f"{alb} — {a} | player",
+        desc,
+        f"{SITE}/album/{slug}/",
+        OG,
+    ) + f"""<body>
+<h1>{esc(alb)}</h1>
+<p class="sub">{esc(a)} &middot; {plural(len(lst))} &middot; tap a track to play it here</p>
+{cover_img}
+<input id="filter" type="search" placeholder="filter tracks &hellip;" aria-label="filter tracks" />
+{player_chrome()}
+<main>
+<ul class="tracks">
+{items}
+</ul>
+</main>
+<footer>
+<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a> &middot; <a href="/albums/">albums</a></p>
+</footer>
+</body>
+</html>
+"""
+    with open(os.path.join(d, "index.html"), "w") as f:
+        f.write(page)
+print(f"albums: {len(album_keys)} pages + index")
+
 # ---- settings page -----------------------------------------------------
 # tap behaviour lives here now, not on the index. same localstorage keys
 # (player:tapAction, player:openPlayer) as the player, wired by
@@ -716,11 +960,72 @@ os.makedirs(os.path.join(SRC, "recaps"), exist_ok=True)
 with open(os.path.join(SRC, "recaps/index.html"), "w") as f:
     f.write(recaps_html)
 
+# ---- add page ----------------------------------------------------------
+# search youtube / soundcloud and queue downloads. the page talks to the
+# tunes-add service (assets/add.js); the service url is baked in from
+# the same env var build.py uses to fetch the added list, as a
+# data-service attribute (no inline script). recently added tracks
+# (newest first, cap 50) get inline play through the shared chrome +
+# index-player.js registry, like any track list.
+recent = sorted([t for t in tracks if t.get("added")],
+                key=lambda t: t.get("created_at") or "", reverse=True)[:50]
+recent_items = "\n".join(track_li(t, t["artist"], show_artist=True) for t in recent)
+recent_html = (f"""<h2>recently added <span class="count">({plural(len(recent))})</span></h2>
+<ul class="tracks">
+{recent_items}
+</ul>""" if recent else '<p class="sub">nothing added yet — search above and queue a track.</p>')
+add_html = head("add — player", "search youtube and soundcloud, queue downloads, grow the library.", SITE + "/add/", OG) + f"""<body>
+{nav_row()}
+<h1>add<span class="accent">_</span></h1>
+<p class="sub">search youtube or soundcloud, tap a result to queue it. the box downloads it in the background, tags it, and it shows up in the library.</p>
+<section id="add" data-service="{esc(ADD_SERVICE_URL)}">
+<div id="add-disk"><p class="sub">disk: checking&hellip;</p><div class="bar"><i style="width:0%"></i></div></div>
+<div id="add-pass" hidden>
+<p>this page is gated — the download endpoint runs code on the audio box. enter the passcode once; it stays logged in on this device.</p>
+<p><input id="add-passcode" type="password" placeholder="passcode" aria-label="passcode" autocomplete="current-password" /> <button id="add-login" type="button">unlock</button></p>
+<p class="sub" id="add-pass-err" hidden>wrong passcode.</p>
+</div>
+<div id="add-main" hidden>
+<div id="add-search">
+<input id="add-q" type="search" placeholder="search youtube or soundcloud&hellip;" aria-label="search" />
+<select id="add-source" aria-label="source"><option value="youtube">youtube</option><option value="soundcloud">soundcloud</option></select>
+<button id="add-go" type="button">search</button>
+</div>
+<div id="add-playlist">
+<input id="add-pl-url" type="url" placeholder="paste a playlist url&hellip;" aria-label="playlist url" />
+<button id="add-pl-go" type="button">queue playlist</button>
+</div>
+<p class="sub" id="add-status"></p>
+<ul id="add-results"></ul>
+<h2>download queue</h2>
+<ul id="add-queue-list"></ul>
+<p class="sub">the queue is the box's own — it keeps downloading even if you close this page.</p>
+</div>
+</section>
+{player_chrome()}
+<main>
+{recent_html}
+</main>
+<footer>
+<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a></p>
+</footer>
+<script defer src="/assets/add.js"></script>
+</body>
+</html>
+"""
+os.makedirs(os.path.join(SRC, "add"), exist_ok=True)
+with open(os.path.join(SRC, "add/index.html"), "w") as f:
+    f.write(add_html)
+print(f"add: page + {len(recent)} recently added")
+
 # ---- track pages -------------------------------------------------------
 for t in tracks:
     d = os.path.join(SRC, "track", t["slug"])
     os.makedirs(d, exist_ok=True)
-    src_tag = "soundcloud" if t["source"] == "soundcloud" else f"suno / {t['suno_group']}"
+    src_tag = {"soundcloud": "soundcloud", "suno": f"suno / {t['suno_group']}", "youtube": "youtube"}[t["source"]]
+    pl_label = {"soundcloud": "soundcloud permalink", "suno": "suno page", "youtube": "youtube page"}[t["source"]]
+    album_bit = f" &middot; album <b>{esc(t['album'])}</b>" if t.get("album") else ""
+    cover_img = f'<p><img class="album-cover" src="{esc(t["cover_url"])}" alt="" /></p>' if t.get("cover_url") else ""
     suno_tag = ""
     if t.get("suno_clip_id"):
         suno_tag = f' <a class="tag cyan" href="https://suno.com/song/{t["suno_clip_id"]}">on suno &nearr;</a>'
@@ -735,7 +1040,8 @@ for t in tracks:
     ) + f"""<body data-track-id="{esc(t['id'])}" data-duration-ms="{t['duration_ms']}">
 {nav_row()}
 <h1>{esc(t['title'])}</h1>
-<p class="meta"><span class="tag">{esc(src_tag)}</span>{suno_tag} artist <b>{esc(t['artist'])}</b> &middot; duration <b>{dur(t['duration_ms'])}</b> &middot; <a href="{esc(t['permalink_url'])}">{"soundcloud permalink" if t['source'] == 'soundcloud' else 'suno page'}</a></p>
+{cover_img}
+<p class="meta"><span class="tag">{esc(src_tag)}</span>{suno_tag} artist <b>{esc(t['artist'])}</b>{album_bit} &middot; duration <b>{dur(t['duration_ms'])}</b> &middot; <a href="{esc(t['permalink_url'])}">{pl_label}</a></p>
 <audio id="player" preload="metadata" src="{esc(t['audio_url'])}"></audio>
 <div class="jp">
 <div class="jp-row"><button id="jp-play" type="button">play</button><span class="jp-time"><span id="jp-elapsed">0:00</span> / <span id="jp-total">{dur(t['duration_ms'])}</span></span></div>
@@ -756,5 +1062,5 @@ for t in tracks:
     with open(os.path.join(d, "index.html"), "w") as f:
         f.write(page)
 
-print(f"built: {len(tracks)} tracks ({len(sc)} soundcloud, {len(su_v45)} suno v45, {len(su_pub)} suno published)")
+print(f"built: {TOTAL_N} tracks ({SC_N} soundcloud, {len(su_v45)} suno v45, {len(su_pub)} suno published, {YT_N} youtube)")
 print("files:", sum(len(fs) for _, _, fs in os.walk(SRC)))
