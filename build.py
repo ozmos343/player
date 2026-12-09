@@ -380,7 +380,6 @@ table.stats{border-collapse:collapse;margin:16px 0;max-width:640px;width:100%}
 table.stats td,table.stats th{border-bottom:1px solid #222;padding:6px 8px;text-align:left}
 table.stats td.n,table.stats th.n{text-align:right;color:#00e5d0}
 .empty{border:1px dashed #333;padding:24px;margin:24px 0;color:#9aa79f;max-width:640px}
-footer{margin-top:48px;border-top:1px dashed #333;padding-top:12px;color:#9aa79f}
 [hidden]{display:none!important}
 #nowbar{flex-wrap:wrap;row-gap:8px}
 #nowbar .jp-seek{flex:1 1 100%;max-width:none;margin:0}
@@ -399,11 +398,14 @@ ul.tracks li.playing a.t::before{content:"▶ ";color:#00ff66}
 #playlists button.danger{color:#ff00c8;border-color:#ff00c8}
 #pl-create{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
 #pl-create input{flex:1;min-width:180px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit}
-/* top bar: hamburger drawer left, la.playa wordmark, 3-dot menu right.
-   an app bar, not a page header: sticky to the top, solid background,
-   safe-area top padding, thumb-sized buttons. both menus are
-   <details>, so the nav works with no javascript — the drawer is a
-   plain list of links, the 3-dot items that need js (filter, select
+/* top bar: hamburger (side drawer) left, la.playa wordmark, 3-dot
+   menu right. an app bar, not a page header: sticky to the top, solid
+   background, safe-area top padding, thumb-sized buttons. the
+   hamburger is a real side drawer sliding in from the left, driven by
+   a checkbox (#nav-toggle) so it opens/closes with no javascript —
+   the label is the button, the backdrop label closes it, the links
+   inside navigate. the 3-dot menu stays a <details> dropdown (that
+   pattern is right for it): its items that need js (filter, select
    all) simply do nothing without it, and settings is a plain link. */
 .topbar{position:sticky;top:0;z-index:65;display:flex;align-items:center;gap:12px;background:#050505;border-bottom:1px solid #1c1c1c;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;margin:0 -16px}
 .wordmark{color:#00ff66;font-size:28px;letter-spacing:.04em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:flick 9s infinite}
@@ -415,13 +417,25 @@ h1.wordmark{margin:0;font-size:28px}
 .menu summary::-webkit-details-marker{display:none}
 .menu summary:hover{border-color:#00ff66;color:#00ff66}
 .menu summary:active{background:#131a13}
-.menu .drawer{position:absolute;top:calc(100% + 8px);left:0;background:#0a0a0a;border:1px solid #00ff66;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.7);z-index:70;min-width:280px;max-width:86vw;padding:8px}
-.menu[open ] .drawer{animation:menu-in .18s ease}
+.nav-toggle{position:absolute;opacity:0;pointer-events:none}
+.menu-btn{flex:none;cursor:pointer;color:#00e5d0;font-size:22px;line-height:1;min-width:48px;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid #00e5d0;border-radius:10px;background:#0a0a0a;padding:0 10px;transition:border-color .15s,color .15s,background .15s;-webkit-tap-highlight-color:transparent}
+.menu-btn:hover{border-color:#00ff66;color:#00ff66}
+.menu-btn:active{background:#131a13}
+.drawer{position:fixed;top:0;left:0;bottom:0;width:min(320px,86vw);background:#0a0a0a;border-right:1px solid #00ff66;box-shadow:12px 0 32px rgba(0,0,0,.7);z-index:70;padding:8px;transform:translateX(-105%);transition:transform .25s ease;overflow-y:auto}
+#nav-toggle:checked ~ .drawer{transform:translateX(0)}
+.drawer-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:69;opacity:0;pointer-events:none;transition:opacity .25s ease}
+#nav-toggle:checked ~ .drawer-backdrop{opacity:1;pointer-events:auto}
+.drawer-close{display:flex;align-items:center;justify-content:flex-end;min-height:48px;color:#00e5d0;cursor:pointer;padding:10px 12px;font-size:22px}
+.drawer-close:hover{color:#00ff66}
+.drawer a{display:flex;align-items:center;width:100%;min-height:48px;background:none;border:0;border-radius:8px;color:#d8ffe9;font:inherit;font-size:16px;cursor:pointer;padding:10px 12px;text-align:left;text-decoration:none;transition:background .15s,color .15s}
+.drawer a:hover{background:#131a13;color:#00ff66;text-decoration:none}
+.drawer a:active{background:#0d2b18}
+.menu.dots .drawer{position:absolute;top:calc(100% + 8px);left:auto;right:0;background:#0a0a0a;border:1px solid #00ff66;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.7);z-index:70;min-width:280px;max-width:86vw;padding:8px}
+.menu.dots[open ] .drawer{animation:menu-in .18s ease}
 @keyframes menu-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
-.menu.dots .drawer{left:auto;right:0}
-.menu .drawer a,.menu .drawer button{display:flex;align-items:center;width:100%;min-height:48px;background:none;border:0;border-radius:8px;color:#d8ffe9;font:inherit;font-size:16px;cursor:pointer;padding:10px 12px;text-align:left;text-decoration:none;transition:background .15s,color .15s}
-.menu .drawer a:hover,.menu .drawer button:hover{background:#131a13;color:#00ff66;text-decoration:none}
-.menu .drawer a:active,.menu .drawer button:active{background:#0d2b18}
+.menu.dots .drawer a,.menu.dots .drawer button{display:flex;align-items:center;width:100%;min-height:48px;background:none;border:0;border-radius:8px;color:#d8ffe9;font:inherit;font-size:16px;cursor:pointer;padding:10px 12px;text-align:left;text-decoration:none;transition:background .15s,color .15s}
+.menu.dots .drawer a:hover,.menu.dots .drawer button:hover{background:#131a13;color:#00ff66;text-decoration:none}
+.menu.dots .drawer a:active,.menu.dots .drawer button:active{background:#0d2b18}
 .drawer-head{display:block;color:#00ff66;font-size:13px;letter-spacing:.08em;padding:8px 12px 4px}
 #filter-wrap{margin-top:16px}
 #filter-wrap[hidden]{display:none}
@@ -698,15 +712,15 @@ for a, alb in album_keys:
 
 
 # ---- shared header -----------------------------------------------------
-# hamburger drawer (all music-browsing nav: library, files, artists,
-# albums, queue, recaps, add, playlists) + la.playa wordmark + optional
-# 3-dot menu (filter, select all, settings). the drawer is a <details>
-# with plain links, so it works with no javascript; the queue item
-# points at /#queue: on pages with the player it opens the queue sheet
-# in place (index-player.js intercepts it); anywhere else it takes you
-# to the library, which opens the sheet from the hash on load. on the
-# index the wordmark is the h1; elsewhere it is a plain link and the
-# page has its own h1 below.
+# hamburger side drawer (all music-browsing nav: library, files,
+# artists, albums, queue, recaps, add, playlists) + la.playa wordmark
+# + optional 3-dot menu (filter, select all, settings). the drawer is
+# a checkbox-driven side panel with plain links, so it works with no
+# javascript; the queue item points at /#queue: on pages with the
+# player it opens the queue sheet in place (index-player.js intercepts
+# it); anywhere else it takes you to the library, which opens the sheet
+# from the hash on load. on the index the wordmark is the h1; elsewhere
+# it is a plain link and the page has its own h1 below.
 def site_header(with_more=False, wordmark_h1=False):
     wm = '<h1 class="wordmark"><a href="/">la.playa</a></h1>' if wordmark_h1 else '<a class="wordmark" href="/">la.playa</a>'
     more = ('<details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary>'
@@ -714,12 +728,15 @@ def site_header(with_more=False, wordmark_h1=False):
             '<button id="more-select" type="button">select all</button>'
             '<a href="/settings/">settings</a></div></details>') if with_more else ''
     return (f'<header class="topbar">'
-            f'<details class="menu" id="nav-menu"><summary aria-label="menu">&#9776;</summary>'
+            f'<input type="checkbox" id="nav-toggle" class="nav-toggle" />'
+            f'<label for="nav-toggle" class="menu-btn" aria-label="menu">&#9776;</label>'
             f'<nav class="drawer" aria-label="browse"><span class="drawer-head">la.playa</span>'
+            f'<label for="nav-toggle" class="drawer-close" aria-label="close menu">&times;</label>'
             f'<a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a>'
             f'<a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a>'
             f'<a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a>'
-            f'</nav></details>{wm}{more}</header>')
+            f'</nav><label for="nav-toggle" class="drawer-backdrop" aria-hidden="true"></label>'
+            f'{wm}{more}</header>')
 
 
 def filter_input():
@@ -741,9 +758,17 @@ def settings_markup():
 </section>"""
 
 
-# ---- shared player chrome (index + artist/album/add pages) ------------
+# ---- shared player chrome (every browsing page) ----------------------
 # the same ids everywhere, so assets/index-player.js works unmodified on
 # any page that carries the chrome. track pages do NOT use this chrome.
+# the chrome + the header + the filter input are the persistent app
+# shell: they sit OUTSIDE #spa-content, so in-app navigation (fetch +
+# swap #spa-content + pushState, in assets/index-player.js) never
+# re-creates the <audio> element or the queue — playback survives
+# navigation. every browsing page carries the full shell, so a direct
+# load or refresh of any of them still gets the whole player. the
+# per-page scripts (add / settings / recaps) load here too, once, and
+# re-init through their window.__spa* hooks after a content swap.
 # the queue is a bottom sheet (#qsheet), hidden by default and revealed
 # only when engaged — tap the now-bar / its chevron, the nav queue item,
 # or the queue button in the full-screen player. it is never on screen
@@ -799,6 +824,9 @@ def player_chrome():
 <button id="sel-cancel" type="button">cancel</button>
 </div>
 <script defer src="/assets/index-player.js"></script>
+<script defer src="/assets/add.js"></script>
+<script defer src="/assets/settings.js"></script>
+<script defer src="/assets/recaps.js"></script>
 """
 
 
@@ -855,13 +883,12 @@ index_desc = ("la.playa — oz's music library: soundcloud tracks and published 
 index_html = head("la.playa", index_desc, SITE + "/", OG) + f"""<body>
 {site_header(with_more=True, wordmark_h1=True)}
 {filter_input()}
-{player_chrome()}
+<div id="spa-content">
 <main>
 {''.join(sections)}
 </main>
-<footer>
-<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/data.json">data.json</a> &middot; <a href="/recaps/">recaps</a> &middot; <a href="/artists/">artists</a></p>
-</footer>
+</div>
+{player_chrome()}
 </body>
 </html>
 """
@@ -881,17 +908,16 @@ files_items = "\n".join(
 files_desc = "every track in one flat list — tap one to play it here."
 files_html = head("files — la.playa", files_desc, SITE + "/files/", OG) + f"""<body>
 {site_header(with_more=True)}
-<h1>files<span class="accent">_</span></h1>
 {filter_input()}
-{player_chrome()}
+<div id="spa-content">
+<h1>files<span class="accent">_</span></h1>
 <main>
 <ul class="tracks">
 {files_items}
 </ul>
 </main>
-<footer>
-<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a> &middot; <a href="/artists/">artists</a></p>
-</footer>
+</div>
+{player_chrome()}
 </body>
 </html>
 """
@@ -914,17 +940,16 @@ for artist, lst in artist_tracks.items():
         OG,
     ) + f"""<body>
 {site_header(with_more=True)}
-<h1>{esc(artist)}</h1>
 {filter_input()}
-{player_chrome()}
+<div id="spa-content">
+<h1>{esc(artist)}</h1>
 <main>
 <ul class="tracks">
 {items}
 </ul>
 </main>
-<footer>
-<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a> &middot; <a href="/artists/">artists</a></p>
-</footer>
+</div>
+{player_chrome()}
 </body>
 </html>
 """
@@ -938,11 +963,15 @@ art_rows = "\n".join(
 )
 artists_html = head("artists — la.playa", "every artist in the library, one page each.", SITE + "/artists/", OG) + f"""<body>
 {site_header()}
+{filter_input()}
+<div id="spa-content">
 <h1>artists<span class="accent">_</span></h1>
 <p class="sub">one page each.</p>
 <ul class="artist-list">
 {art_rows}
 </ul>
+</div>
+{player_chrome()}
 </body>
 </html>
 """
@@ -960,11 +989,15 @@ alb_rows = "\n".join(
 )
 albums_html = head("albums — la.playa", "every album in the library, one page each.", SITE + "/albums/", OG) + f"""<body>
 {site_header()}
+{filter_input()}
+<div id="spa-content">
 <h1>albums<span class="accent">_</span></h1>
 <p class="sub">tracks with no album tag sit under their artist's Unknown Album.</p>
 <ul class="album-list">
 {alb_rows}
 </ul>
+</div>
+{player_chrome()}
 </body>
 </html>
 """
@@ -988,19 +1021,18 @@ for (a, alb) in album_keys:
         OG,
     ) + f"""<body>
 {site_header(with_more=True)}
+{filter_input()}
+<div id="spa-content">
 <h1>{esc(alb)}</h1>
 <p class="sub">{esc(a)}</p>
 {cover_img}
-{filter_input()}
-{player_chrome()}
 <main>
 <ul class="tracks">
 {items}
 </ul>
 </main>
-<footer>
-<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a> &middot; <a href="/albums/">albums</a></p>
-</footer>
+</div>
+{player_chrome()}
 </body>
 </html>
 """
@@ -1015,10 +1047,13 @@ print(f"albums: {len(album_keys)} pages + index")
 # small script. the section is NOT hidden: this is the page's content.
 settings_html = head("settings — la.playa", "tap behaviour and full-screen player settings.", SITE + "/settings/", OG) + f"""<body>
 {site_header()}
+{filter_input()}
+<div id="spa-content">
 <h1>settings<span class="accent">_</span></h1>
 <p class="sub">saved on this device — they apply on the library and artist pages.</p>
 {settings_markup()}
-<script defer src="/assets/settings.js"></script>
+</div>
+{player_chrome()}
 </body>
 </html>
 """
@@ -1029,6 +1064,8 @@ with open(os.path.join(SRC, "settings/index.html"), "w") as f:
 # ---- recaps shell ------------------------------------------------------
 recaps_html = head("recaps — la.playa", "year-end recaps: top tracks, top artists, total plays and minutes.", SITE + "/recaps/", OG) + f"""<body>
 {site_header()}
+{filter_input()}
+<div id="spa-content">
 <h1>recaps<span class="accent">_</span></h1>
 <p class="sub">every play, counted. pick a year.</p>
 <p>
@@ -1039,7 +1076,8 @@ recaps_html = head("recaps — la.playa", "year-end recaps: top tracks, top arti
 </select>
 </p>
 <div id="stats"><p class="sub">loading&hellip;</p></div>
-<script src="/assets/recaps.js"></script>
+</div>
+{player_chrome()}
 </body>
 </html>
 """
@@ -1066,6 +1104,8 @@ recent_html = f"""<h2>recently added <span class="count" id="add-recent-count">(
 </ul>"""
 add_html = head("add — la.playa", "search youtube, soundcloud and suno, queue downloads, grow the library.", SITE + "/add/", OG) + f"""<body>
 {site_header(with_more=True)}
+{filter_input()}
+<div id="spa-content">
 <h1>add<span class="accent">_</span></h1>
 <p class="sub">search youtube, soundcloud or suno, tap a result to queue it. the box downloads it in the background, tags it, and it shows up in the library.</p>
 <section id="add" data-service="{esc(ADD_SERVICE_URL)}">
@@ -1092,15 +1132,11 @@ add_html = head("add — la.playa", "search youtube, soundcloud and suno, queue 
 <p class="sub">the queue is the box's own — it keeps downloading even if you close this page.</p>
 </div>
 </section>
-{filter_input()}
-{player_chrome()}
 <main>
 {recent_html}
 </main>
-<footer>
-<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a></p>
-</footer>
-<script defer src="/assets/add.js"></script>
+</div>
+{player_chrome()}
 </body>
 </html>
 """
@@ -1118,9 +1154,9 @@ print(f"add: page + {len(recent)} recently added")
 # chrome so tracks play inline and the queue sheet works.
 playlists_html = head("playlists — la.playa", "named playlists, with their tracks.", SITE + "/playlists/", OG) + f"""<body>
 {site_header(with_more=True)}
-<h1>playlists<span class="accent">_</span></h1>
 {filter_input()}
-{player_chrome()}
+<div id="spa-content">
+<h1>playlists<span class="accent">_</span></h1>
 <main>
 <section id="playlists">
 <div id="pl-create"><input id="pl-name" type="text" placeholder="new playlist name" maxlength="100" aria-label="new playlist name" /><button id="pl-create-btn" type="button">create</button></div>
@@ -1129,9 +1165,8 @@ playlists_html = head("playlists — la.playa", "named playlists, with their tra
 <noscript><p class="sub">playlists live on the server and need javascript to load.</p></noscript>
 </section>
 </main>
-<footer>
-<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a></p>
-</footer>
+</div>
+{player_chrome()}
 </body>
 </html>
 """

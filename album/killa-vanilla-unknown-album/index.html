@@ -28,11 +28,22 @@
 <link rel="icon" href="/apple-touch-icon.png" />
 </head>
 <body>
-<header class="topbar"><details class="menu" id="nav-menu"><summary aria-label="menu">&#9776;</summary><nav class="drawer" aria-label="browse"><span class="drawer-head">la.playa</span><a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a><a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a><a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a></nav></details><a class="wordmark" href="/">la.playa</a><details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary><div class="drawer"><button id="more-filter" type="button">filter</button><button id="more-select" type="button">select all</button><a href="/settings/">settings</a></div></details></header>
+<header class="topbar"><input type="checkbox" id="nav-toggle" class="nav-toggle" /><label for="nav-toggle" class="menu-btn" aria-label="menu">&#9776;</label><nav class="drawer" aria-label="browse"><span class="drawer-head">la.playa</span><label for="nav-toggle" class="drawer-close" aria-label="close menu">&times;</label><a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a><a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a><a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a></nav><label for="nav-toggle" class="drawer-backdrop" aria-hidden="true"></label><a class="wordmark" href="/">la.playa</a><details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary><div class="drawer"><button id="more-filter" type="button">filter</button><button id="more-select" type="button">select all</button><a href="/settings/">settings</a></div></details></header>
+<div id="filter-wrap" hidden><input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" /></div>
+<div id="spa-content">
 <h1>Unknown Album</h1>
 <p class="sub">killa-vanilla</p>
 
-<div id="filter-wrap" hidden><input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" /></div>
+<main>
+<ul class="tracks">
+<li data-title="7minute recording (ambient noise amp nocord) unknown album"><a class="t" href="/track/sc-401630427/" data-id="sc:401630427" data-url="https://audio.casuconsulto.click/killa-vanilla/7Minute%20Recording%20%28Ambient%20Noise%20Amp%20NOCORD%29_401630427.mp3" data-dur="420375" data-artist="killa-vanilla" data-source="soundcloud"><span class="t-title">7Minute Recording (Ambient Noise Amp NOCORD)</span><span class="src">soundcloud</span><span class="dur">[7:00]</span></a></li>
+<li data-title="jenbops unknown album"><a class="t" href="/track/sc-401402550/" data-id="sc:401402550" data-url="https://audio.casuconsulto.click/killa-vanilla/jenbops_401402550.mp3" data-dur="490860" data-artist="killa-vanilla" data-source="soundcloud"><span class="t-title">jenbops</span><span class="src">soundcloud</span><span class="dur">[8:11]</span></a></li>
+<li data-title="nafelwev unknown album"><a class="t" href="/track/sc-401402535/" data-id="sc:401402535" data-url="https://audio.casuconsulto.click/killa-vanilla/nafelwev_401402535.mp3" data-dur="603013" data-artist="killa-vanilla" data-source="soundcloud"><span class="t-title">nafelwev</span><span class="src">soundcloud</span><span class="dur">[10:03]</span></a></li>
+<li data-title="thevalog unknown album"><a class="t" href="/track/sc-401401818/" data-id="sc:401401818" data-url="https://audio.casuconsulto.click/killa-vanilla/thevalog_401401818.mp3" data-dur="708610" data-artist="killa-vanilla" data-source="soundcloud"><span class="t-title">thevalog</span><span class="src">soundcloud</span><span class="dur">[11:49]</span></a></li>
+<li data-title="vanaval unknown album"><a class="t" href="/track/sc-401369343/" data-id="sc:401369343" data-url="https://audio.casuconsulto.click/killa-vanilla/Vanaval_401369343.mp3" data-dur="361332" data-artist="killa-vanilla" data-source="soundcloud"><span class="t-title">Vanaval</span><span class="src">soundcloud</span><span class="dur">[6:01]</span></a></li>
+</ul>
+</main>
+</div>
 <div id="nowbar" hidden>
 <button id="nb-prev" type="button" aria-label="previous">&larr;</button>
 <button id="nb-play" type="button">play</button>
@@ -81,18 +92,9 @@
 <button id="sel-cancel" type="button">cancel</button>
 </div>
 <script defer src="/assets/index-player.js"></script>
+<script defer src="/assets/add.js"></script>
+<script defer src="/assets/settings.js"></script>
+<script defer src="/assets/recaps.js"></script>
 
-<main>
-<ul class="tracks">
-<li data-title="7minute recording (ambient noise amp nocord) unknown album"><a class="t" href="/track/sc-401630427/" data-id="sc:401630427" data-url="https://audio.casuconsulto.click/killa-vanilla/7Minute%20Recording%20%28Ambient%20Noise%20Amp%20NOCORD%29_401630427.mp3" data-dur="420375" data-artist="killa-vanilla" data-source="soundcloud"><span class="t-title">7Minute Recording (Ambient Noise Amp NOCORD)</span><span class="src">soundcloud</span><span class="dur">[7:00]</span></a></li>
-<li data-title="jenbops unknown album"><a class="t" href="/track/sc-401402550/" data-id="sc:401402550" data-url="https://audio.casuconsulto.click/killa-vanilla/jenbops_401402550.mp3" data-dur="490860" data-artist="killa-vanilla" data-source="soundcloud"><span class="t-title">jenbops</span><span class="src">soundcloud</span><span class="dur">[8:11]</span></a></li>
-<li data-title="nafelwev unknown album"><a class="t" href="/track/sc-401402535/" data-id="sc:401402535" data-url="https://audio.casuconsulto.click/killa-vanilla/nafelwev_401402535.mp3" data-dur="603013" data-artist="killa-vanilla" data-source="soundcloud"><span class="t-title">nafelwev</span><span class="src">soundcloud</span><span class="dur">[10:03]</span></a></li>
-<li data-title="thevalog unknown album"><a class="t" href="/track/sc-401401818/" data-id="sc:401401818" data-url="https://audio.casuconsulto.click/killa-vanilla/thevalog_401401818.mp3" data-dur="708610" data-artist="killa-vanilla" data-source="soundcloud"><span class="t-title">thevalog</span><span class="src">soundcloud</span><span class="dur">[11:49]</span></a></li>
-<li data-title="vanaval unknown album"><a class="t" href="/track/sc-401369343/" data-id="sc:401369343" data-url="https://audio.casuconsulto.click/killa-vanilla/Vanaval_401369343.mp3" data-dur="361332" data-artist="killa-vanilla" data-source="soundcloud"><span class="t-title">Vanaval</span><span class="src">soundcloud</span><span class="dur">[6:01]</span></a></li>
-</ul>
-</main>
-<footer>
-<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a> &middot; <a href="/albums/">albums</a></p>
-</footer>
 </body>
 </html>

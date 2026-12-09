@@ -28,11 +28,18 @@
 <link rel="icon" href="/apple-touch-icon.png" />
 </head>
 <body>
-<header class="topbar"><details class="menu" id="nav-menu"><summary aria-label="menu">&#9776;</summary><nav class="drawer" aria-label="browse"><span class="drawer-head">la.playa</span><a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a><a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a><a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a></nav></details><a class="wordmark" href="/">la.playa</a><details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary><div class="drawer"><button id="more-filter" type="button">filter</button><button id="more-select" type="button">select all</button><a href="/settings/">settings</a></div></details></header>
+<header class="topbar"><input type="checkbox" id="nav-toggle" class="nav-toggle" /><label for="nav-toggle" class="menu-btn" aria-label="menu">&#9776;</label><nav class="drawer" aria-label="browse"><span class="drawer-head">la.playa</span><label for="nav-toggle" class="drawer-close" aria-label="close menu">&times;</label><a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a><a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a><a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a></nav><label for="nav-toggle" class="drawer-backdrop" aria-hidden="true"></label><a class="wordmark" href="/">la.playa</a><details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary><div class="drawer"><button id="more-filter" type="button">filter</button><button id="more-select" type="button">select all</button><a href="/settings/">settings</a></div></details></header>
+<div id="filter-wrap" hidden><input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" /></div>
+<div id="spa-content">
 <h1>Unknown Album</h1>
 <p class="sub">err0r500</p>
 
-<div id="filter-wrap" hidden><input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" /></div>
+<main>
+<ul class="tracks">
+<li data-title="ʞᴉʇoåʞ unknown album"><a class="t" href="/track/sc-340579447/" data-id="sc:340579447" data-url="https://audio.casuconsulto.click/err0r500/%CA%9E%E1%B4%89%CA%87o%C3%A5%CA%9E_340579447.mp3" data-dur="190267" data-artist="err0r500" data-source="soundcloud"><span class="t-title">ʞᴉʇoåʞ</span><span class="src">soundcloud</span><span class="dur">[3:10]</span></a></li>
+</ul>
+</main>
+</div>
 <div id="nowbar" hidden>
 <button id="nb-prev" type="button" aria-label="previous">&larr;</button>
 <button id="nb-play" type="button">play</button>
@@ -81,14 +88,9 @@
 <button id="sel-cancel" type="button">cancel</button>
 </div>
 <script defer src="/assets/index-player.js"></script>
+<script defer src="/assets/add.js"></script>
+<script defer src="/assets/settings.js"></script>
+<script defer src="/assets/recaps.js"></script>
 
-<main>
-<ul class="tracks">
-<li data-title="ʞᴉʇoåʞ unknown album"><a class="t" href="/track/sc-340579447/" data-id="sc:340579447" data-url="https://audio.casuconsulto.click/err0r500/%CA%9E%E1%B4%89%CA%87o%C3%A5%CA%9E_340579447.mp3" data-dur="190267" data-artist="err0r500" data-source="soundcloud"><span class="t-title">ʞᴉʇoåʞ</span><span class="src">soundcloud</span><span class="dur">[3:10]</span></a></li>
-</ul>
-</main>
-<footer>
-<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a> &middot; <a href="/albums/">albums</a></p>
-</footer>
 </body>
 </html>

@@ -28,7 +28,9 @@
 <link rel="icon" href="/apple-touch-icon.png" />
 </head>
 <body>
-<header class="topbar"><details class="menu" id="nav-menu"><summary aria-label="menu">&#9776;</summary><nav class="drawer" aria-label="browse"><span class="drawer-head">la.playa</span><a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a><a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a><a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a></nav></details><a class="wordmark" href="/">la.playa</a><details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary><div class="drawer"><button id="more-filter" type="button">filter</button><button id="more-select" type="button">select all</button><a href="/settings/">settings</a></div></details></header>
+<header class="topbar"><input type="checkbox" id="nav-toggle" class="nav-toggle" /><label for="nav-toggle" class="menu-btn" aria-label="menu">&#9776;</label><nav class="drawer" aria-label="browse"><span class="drawer-head">la.playa</span><label for="nav-toggle" class="drawer-close" aria-label="close menu">&times;</label><a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a><a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a><a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a></nav><label for="nav-toggle" class="drawer-backdrop" aria-hidden="true"></label><a class="wordmark" href="/">la.playa</a><details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary><div class="drawer"><button id="more-filter" type="button">filter</button><button id="more-select" type="button">select all</button><a href="/settings/">settings</a></div></details></header>
+<div id="filter-wrap" hidden><input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" /></div>
+<div id="spa-content">
 <h1>add<span class="accent">_</span></h1>
 <p class="sub">search youtube, soundcloud or suno, tap a result to queue it. the box downloads it in the background, tags it, and it shows up in the library.</p>
 <section id="add" data-service="https://add.casuconsulto.click">
@@ -55,7 +57,13 @@
 <p class="sub">the queue is the box's own — it keeps downloading even if you close this page.</p>
 </div>
 </section>
-<div id="filter-wrap" hidden><input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" /></div>
+<main>
+<h2>recently added <span class="count" id="add-recent-count">(0 tracks)</span></h2>
+<ul class="tracks" id="add-recent">
+<li><span class="sub">nothing added yet — search above and queue a track.</span></li>
+</ul>
+</main>
+</div>
 <div id="nowbar" hidden>
 <button id="nb-prev" type="button" aria-label="previous">&larr;</button>
 <button id="nb-play" type="button">play</button>
@@ -104,16 +112,9 @@
 <button id="sel-cancel" type="button">cancel</button>
 </div>
 <script defer src="/assets/index-player.js"></script>
-
-<main>
-<h2>recently added <span class="count" id="add-recent-count">(0 tracks)</span></h2>
-<ul class="tracks" id="add-recent">
-<li><span class="sub">nothing added yet — search above and queue a track.</span></li>
-</ul>
-</main>
-<footer>
-<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a></p>
-</footer>
 <script defer src="/assets/add.js"></script>
+<script defer src="/assets/settings.js"></script>
+<script defer src="/assets/recaps.js"></script>
+
 </body>
 </html>
