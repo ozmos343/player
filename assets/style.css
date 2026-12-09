@@ -67,13 +67,30 @@ ul.tracks li.playing a.t::before{content:"▶ ";color:#00ff66}
 #playlists button.danger{color:#ff00c8;border-color:#ff00c8}
 #pl-create{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
 #pl-create input{flex:1;min-width:180px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit}
-/* shared nav: files · artists · queue · settings · recaps */
-.nav{margin:16px 0 0;color:#9aa79f;font-size:14px}
-.nav a{color:#00e5d0}
-.nav a:hover{color:#00ff66}
-.toolbar{margin:16px 0;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-.toolbar button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:36px}
-.toolbar button:hover{border-color:#00ff66;color:#00ff66}
+/* top bar: hamburger drawer left, la.playa wordmark, 3-dot menu right.
+   both menus are <details>, so the nav works with no javascript — the
+   drawer is a plain list of links, the 3-dot items that need js
+   (filter, select all) simply do nothing without it, and settings is
+   a plain link. */
+.topbar{display:flex;align-items:center;gap:12px;border-bottom:1px dashed #333;padding:12px 0;position:relative}
+.wordmark{color:#00ff66;font-size:28px;letter-spacing:.04em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:flick 9s infinite}
+.wordmark:hover{color:#00ff66;text-decoration:none}
+.wordmark a{color:#00ff66;text-decoration:none}
+h1.wordmark{margin:0;font-size:28px}
+.menu{position:relative;flex:none}
+.menu summary{list-style:none;cursor:pointer;color:#00e5d0;font-size:22px;line-height:1;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid #00e5d0;background:#0a0a0a;padding:0 10px}
+.menu summary::-webkit-details-marker{display:none}
+.menu summary:hover{border-color:#00ff66;color:#00ff66}
+.menu .drawer{position:absolute;top:calc(100% + 8px);left:0;background:#0a0a0a;border:1px solid #00ff66;z-index:70;min-width:220px;padding:8px}
+.menu.dots .drawer{left:auto;right:0}
+.menu .drawer a,.menu .drawer button{display:block;width:100%;background:none;border:0;color:#d8ffe9;font:inherit;cursor:pointer;padding:10px 8px;text-align:left;text-decoration:none}
+.menu .drawer a:hover,.menu .drawer button:hover{background:#131a13;color:#00ff66;text-decoration:none}
+#filter-wrap{margin-top:16px}
+#filter-wrap[hidden]{display:none}
+/* playlists: the track expander inside each playlist row */
+#playlists li .pl-tracks{flex:1 1 100%}
+.pl-tracks summary{cursor:pointer;color:#00e5d0;padding:6px 0;min-height:36px}
+.pl-tracks summary:hover{color:#00ff66}
 #pl-chooser{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#0a0a0a;border:1px solid #00ff66;padding:16px;z-index:70;max-width:90vw;width:360px}
 #pl-chooser h3{margin:0 0 12px;color:#00ff66;font-size:16px}
 #pl-chooser ul{list-style:none;margin:0 0 12px;padding:0}

@@ -1,4 +1,4 @@
-# player
+# la.playa
 
 web media player for oz's own music. every play tracked, year-end recaps.
 
@@ -57,9 +57,9 @@ web media player for oz's own music. every play tracked, year-end recaps.
   very newest uploads — the "my song 41" clip (865697f0-...) was not in
   it at build time, so a rebuild after the db syncs is needed for it to
   be flagged.
-- playlists: named, stored server-side in the same kv store. create one
-  from the index, tap + on any track to add it, play loads the playlist
-  as the queue in order.
+- playlists: named, stored server-side in the same kv store. they live
+  on their own page (/playlists/); create one there, tap + on any track
+  to add it, play loads the playlist as the queue in order.
 - custom js player on track pages: the audio element streams, js owns
   the controls (play/pause, seek bar, elapsed/total) and the tracking.
   listened time is raw seconds actually played — pause-aware, replays
@@ -99,8 +99,9 @@ hand-edit them.
 ## deploy
 
 real vercel cli from a clean temp dir (index.html + data.json + assets/ +
-api/ + track/ + recaps/ + artist/ + artists/ + manifest.json +
-apple-touch-icon.png + .vercel/),
+api/ + track/ + recaps/ + artist/ + artists/ + settings/ + files/ +
+manifest.json + apple-touch-icon.png + add/ + albums/ + album/ +
+playlists/ + .vercel/),
 always with --archive=tgz (the plain multi-file upload hit vercel's
 free-tier api-upload-free rate limit in Dec 2026):
 
