@@ -3,7 +3,7 @@
 
 Seed (nothing else):
 - 626 SoundCloud downloads (~/workspace/vercel-apps/music/data.json)
-- 605 published Suno tracks (suno-explorer data.json + uploaded file lists)
+- 606 published Suno tracks (suno-explorer data.json + uploaded file lists)
 
 Output: one combined data.json + index + one static page per track + recaps shell.
 Run from anywhere; writes into ~/workspace/vercel-apps/player/.
@@ -63,10 +63,10 @@ assert len(music) == 626, len(music)
 
 suno_raw = json.load(open(SUNO_DATA))["songs"]
 suno_pub = [s for s in suno_raw if s.get("visibility") == "public"]
-assert len(suno_pub) == 605, len(suno_pub)
+assert len(suno_pub) == 606, len(suno_pub)
 
 suno_files = load_suno_files()
-assert len(suno_files) == 605, len(suno_files)
+assert len(suno_files) == 606, len(suno_files)
 
 tracks = []
 for t in music:
@@ -103,7 +103,7 @@ for s in suno_pub:
         "model": s.get("model"),
     })
 assert v45_n == 71, v45_n
-assert len(tracks) == 1231, len(tracks)
+assert len(tracks) == 1232, len(tracks)
 
 # order: soundcloud by account then title, suno newest first (reverse chronological)
 sc = sorted([t for t in tracks if t["source"] == "soundcloud"],
@@ -185,7 +185,7 @@ with open(os.path.join(SRC, "data.json"), "w") as f:
 ids = sorted(t["id"] for t in tracks)
 os.makedirs(os.path.join(SRC, "api/player"), exist_ok=True)
 with open(os.path.join(SRC, "api/player/_ids.js"), "w") as f:
-    f.write("// known track ids (generated from the combined index: 626 soundcloud + 605 suno).\n")
+    f.write("// known track ids (generated from the combined index: 626 soundcloud + 606 suno).\n")
     f.write("module.exports = new Set(" + json.dumps(ids) + ");\n")
 
 # _meta.js — id -> { title, artist, source } for the play/stats api.
@@ -560,12 +560,12 @@ for label, group, lst in [("suno — v45 originals", "v45-originals", su_v45),
         f'<ul class="tracks">\n{items}\n</ul>\n</details>'
     )
 
-index_desc = "player — oz's own music, every play counted. 626 soundcloud tracks and 605 published suno tracks, with year-end recaps."
+index_desc = "player — oz's own music, every play counted. 626 soundcloud tracks and 606 published suno tracks, with year-end recaps."
 index_html = head("player — oz's music, counted", index_desc, SITE + "/", OG) + f"""<body>
 <header>
 <h1 class="glitch">player<span class="accent">_</span></h1>
 <p class="sub">oz's own music, every play counted.<br/>
-1231 tracks &middot; 626 soundcloud &middot; 605 suno &middot; <a href="/recaps/">recaps</a> &middot; <a href="/artists/">artists</a> &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap an artist to visit their page &middot; tap a group to open it &middot; tap a track to play it here</p>
+1232 tracks &middot; 626 soundcloud &middot; 606 suno &middot; <a href="/recaps/">recaps</a> &middot; <a href="/artists/">artists</a> &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap an artist to visit their page &middot; tap a group to open it &middot; tap a track to play it here</p>
 <input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
 </header>
 {player_chrome()}
@@ -586,17 +586,17 @@ with open(os.path.join(SRC, "index.html"), "w") as f:
 # the files. same chrome as the index (nav, now-bar, full-screen player,
 # queue view, context menu, multi-select), same table rows, same inline
 # play. the flat soundcloud list that used to sit on the index lives
-# here now, as one list with all 1231 tracks.
+# here now, as one list with all 1232 tracks.
 files_items = "\n".join(
     track_li(t, t["artist"] if t["source"] == "soundcloud" else "suno", show_artist=True)
     for t in tracks
 )
-files_desc = "every track in one flat list — 1231 tracks, tap one to play it here."
+files_desc = "every track in one flat list — 1232 tracks, tap one to play it here."
 files_html = head("files — player", files_desc, SITE + "/files/", OG) + f"""<body>
 <header>
 <h1 class="glitch">files<span class="accent">_</span></h1>
 <p class="sub">every track in one list, in library order.<br/>
-1231 tracks &middot; 626 soundcloud &middot; 605 suno &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap a track to play it here</p>
+1232 tracks &middot; 626 soundcloud &middot; 606 suno &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap a track to play it here</p>
 <input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
 </header>
 {player_chrome()}
@@ -614,7 +614,7 @@ files_html = head("files — player", files_desc, SITE + "/files/", OG) + f"""<b
 os.makedirs(os.path.join(SRC, "files"), exist_ok=True)
 with open(os.path.join(SRC, "files/index.html"), "w") as f:
     f.write(files_html)
-print("files: 1231 tracks in one flat list")
+print("files: 1232 tracks in one flat list")
 
 # ---- artist pages ------------------------------------------------------
 for artist, lst in artist_tracks.items():
