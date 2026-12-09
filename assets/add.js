@@ -79,7 +79,7 @@
     if (passErr) passErr.hidden = true;
     if (mainEl) mainEl.hidden = false;
     refreshQueue();
-    if (!queueTimer) queueTimer = setInterval(refreshQueue, 5000);
+    if (!queueTimer) queueTimer = setInterval(refreshQueue, 2000);
   }
   function checkAuth() {
     svc('/api/queue').then(function (r) {
