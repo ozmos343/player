@@ -110,6 +110,8 @@
   var fsShuffle = document.getElementById('fs-shuffle');
   var fsRepeat = document.getElementById('fs-repeat');
   var fsShare = document.getElementById('fs-share');
+  var fsLyrics = document.getElementById('fs-lyrics');
+  var fsLyricsText = document.getElementById('fs-lyrics-text');
   var fsQueueBtn = document.getElementById('fs-queue-btn');
   var qsEl = document.getElementById('qsheet');
   var qsBackdrop = document.getElementById('qs-backdrop');
@@ -515,7 +517,38 @@
       fsRepeat.textContent = 'repeat ' + repeatMode;
       fsRepeat.classList.toggle('on', repeatMode !== 'off');
     }
+    renderFSLyrics();
     renderQueueSheet();
+  }
+
+  // ---- lyrics (full-screen player) --------------------------------------
+  // data.json carries the lyrics — multi-KB text, so the DOM registry
+  // (data-* attributes) is the wrong place for it. fetched once, lazily,
+  // and cached; the panel shows only when the current track has lyrics,
+  // and stays hidden while the fetch is in flight or the track has none.
+  var lyricsById = null; // id -> lyrics string, once /data.json loads
+  var lyricsFetching = false;
+  function fetchLyrics() {
+    if (lyricsById || lyricsFetching) return;
+    lyricsFetching = true;
+    fetch('/data.json').then(function (r) { return r.json(); }).then(function (list) {
+      lyricsById = {};
+      (Array.isArray(list) ? list : []).forEach(function (t) {
+        if (t && t.id && t.lyrics) lyricsById[t.id] = t.lyrics;
+      });
+      renderFS();
+    }).catch(function () { /* lyrics just stay hidden */ });
+  }
+  function renderFSLyrics() {
+    if (!fsLyrics) return;
+    if (!lyricsById) { fetchLyrics(); fsLyrics.hidden = true; return; }
+    var text = currentId && lyricsById[currentId];
+    if (text) {
+      if (fsLyricsText) fsLyricsText.textContent = text;
+      fsLyrics.hidden = false;
+    } else {
+      fsLyrics.hidden = true;
+    }
   }
   function openFS() {
     if (!fsEl) return;

@@ -1,0 +1,24 @@
+# lyrics backfill — ID3 USLT (encoding 3 / UTF-8, lang eng)
+# run: 2026-12-09 ~16:16 CST, EC2 54.204.96.124 (ssh ubuntu, key bouncer-aws.pem)
+# script: /tmp/backfill-lyrics.py on EC2, map /tmp/lyrics-map.json (541 public
+# clips with lyrics, exported from ~/workspace/suno/ozmos.db)
+# method: mutagen ID3 read-modify-write only (delall USLT + add USLT) — audio
+# frames never touched, no re-encode.
+#
+# written: 611 files, 0 errors
+#   /home/ubuntu/music-audio/suno/v45-originals: 70 written, 1 skipped
+#   /home/ubuntu/music-audio/suno/published:    541 written, 66 skipped
+# skipped (67 total, all untouched): 65 public clips with no lyrics stored in
+# ozmos.db + 1 v45 clip with no lyrics + 1 non-public clip in published/
+# (f990d984-1665-4e36-9df9-dcf433eeae57 — has lyrics in the db but is not a
+# public track, so it was left out of the map and untouched).
+# note: the 71 v45 mp3s also exist as copies in published/ — both copies got
+# the USLT write (541 published + 70 v45 = 611 file writes for 541 clips).
+#
+# verification (read-back, same venv python + mutagen):
+#   sample: 6 v45 + 8 published, all exact-match (USLT text == db lyrics,
+#   encoding UTF8, lang eng), 0 mismatches.
+#   full sweep: all 71 v45 files + all 607 published files re-read — every
+#   file with lyrics in the map has exactly one USLT frame with the exact
+#   text, every file without has no USLT frame. 678/678 correct, 0 bad.
+# failures: none.
