@@ -1036,10 +1036,13 @@ with open(os.path.join(SRC, "recaps/index.html"), "w") as f:
 recent = sorted([t for t in tracks if t.get("added")],
                 key=lambda t: t.get("created_at") or "", reverse=True)[:50]
 recent_items = "\n".join(track_li(t, t["artist"], show_artist=True) for t in recent)
-recent_html = (f"""<h2>recently added <span class="count">({plural(len(recent))})</span></h2>
-<ul class="tracks">
-{recent_items}
-</ul>""" if recent else '<p class="sub">nothing added yet — search above and queue a track.</p>')
+# the list always renders (even empty) with a stable id: assets/add.js
+# refreshes it live from the service library, so the section never goes
+# stale between builds. the build-time rows stay as the no-js fallback.
+recent_html = f"""<h2>recently added <span class="count" id="add-recent-count">({plural(len(recent))})</span></h2>
+<ul class="tracks" id="add-recent">
+{recent_items if recent else '<li><span class="sub">nothing added yet — search above and queue a track.</span></li>'}
+</ul>"""
 add_html = head("add — player", "search youtube, soundcloud and suno, queue downloads, grow the library.", SITE + "/add/", OG) + f"""<body>
 {nav_row()}
 <h1>add<span class="accent">_</span></h1>
