@@ -48,9 +48,29 @@
   } catch (e) { /* private mode: settings just don't persist */ }
 
   // ---- track registry, built from the list (no extra fetch) --------
+  // registerRow is also the hook for rows added after load: /add's live
+  // library refresh (assets/add.js) renders new rows into #add-recent
+  // and calls window.__playerRegisterRows so they play inline like the
+  // build-time rows (the click handler is delegated per ul.tracks, so
+  // the tap itself needs no extra wiring). A re-render of an existing
+  // id re-points the entry at the new row instead of duplicating it.
   var tracks = {};
   var order = [];
-  document.querySelectorAll('a.t').forEach(function (a) {
+  function addPlusButton(a, id) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'add-btn';
+    b.textContent = '+';
+    b.setAttribute('aria-label', 'add to playlist');
+    b.setAttribute('title', 'add to playlist');
+    b.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openChooser([id]);
+    });
+    a.parentNode.insertBefore(b, a.nextSibling);
+  }
+  function registerRow(a) {
     var titleEl = a.querySelector('.t-title');
     var clip = a.getAttribute('data-suno-clip') || '';
     var src = a.getAttribute('data-source') || '';
@@ -69,9 +89,31 @@
       link: a,
     };
     if (!t.id || !t.audioUrl) return;
+    var existing = tracks[t.id];
+    if (existing) {
+      existing.link = a;
+      existing.title = t.title;
+      existing.artist = t.artist;
+      existing.album = t.album;
+      existing.cover = t.cover;
+      existing.durationMs = t.durationMs;
+      existing.audioUrl = t.audioUrl;
+      existing.href = t.href;
+      existing.source = t.source;
+      existing.sunoClip = t.sunoClip;
+      existing.onSuno = t.onSuno;
+      addPlusButton(a, t.id);
+      return;
+    }
     tracks[t.id] = t;
     order.push(t.id);
-  });
+    addPlusButton(a, t.id);
+  }
+  document.querySelectorAll('a.t').forEach(registerRow);
+  window.__playerRegisterRows = function (container) {
+    if (!container || !container.querySelectorAll) return;
+    container.querySelectorAll('a.t').forEach(registerRow);
+  };
 
   // ---- elements ------------------------------------------------------
   var nowbar = document.getElementById('nowbar');
@@ -1021,24 +1063,8 @@
     });
   });
 
-  // + button on each row: quick add to playlist (its own handler, so the
-  // row tap doesn't fire).
-  document.querySelectorAll('a.t').forEach(function (a) {
-    var id = a.getAttribute('data-id');
-    if (!id) return;
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'add-btn';
-    b.textContent = '+';
-    b.setAttribute('aria-label', 'add to playlist');
-    b.setAttribute('title', 'add to playlist');
-    b.addEventListener('click', function (ev) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      openChooser([id]);
-    });
-    a.parentNode.insertBefore(b, a.nextSibling);
-  });
+  // (+ button on each row lives in registerRow above, so rows added
+  // after load get one too.)
 
   // ---- group open/close: page the list when it opens -----------------------
   document.querySelectorAll('details.group').forEach(function (sec) {

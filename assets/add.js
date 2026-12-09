@@ -116,11 +116,21 @@
   });
 
   // ---- search -----------------------------------------------------------
+  function looksLikeUrl(q) {
+    return /^https?:\/\//i.test(q);
+  }
   function doSearch() {
     if (!authed) return;
     var q = (qInput.value || '').trim();
     if (!q) return;
     var source = srcSel ? srcSel.value : 'youtube';
+    if (looksLikeUrl(q)) {
+      // a pasted url is not a text search: queue it as a song / playlist
+      // / album url (the service sorts out which, and infers the source
+      // from the host). the suno song url lands here too.
+      enqueuePlaylist(q, source);
+      return;
+    }
     goBtn.disabled = true;
     setStatus('searching ' + source + '…');
     resultsEl.innerHTML = '';
@@ -132,6 +142,13 @@
         goBtn.disabled = false;
         if (res.status === 429) {
           setStatus(source + ' is rate-limiting right now — wait a bit and try again.');
+          return;
+        }
+        if (res.body && res.body.error) {
+          // the service explains itself here: suno search is auth-gated
+          // (paste a url instead), rate limits, and so on. show it
+          // rather than a bare "no results".
+          setStatus(res.body.error);
           return;
         }
         var items = Array.isArray(res.body) ? res.body : ((res.body && res.body.results) || []);
@@ -211,12 +228,13 @@
     });
   }
 
-  // ---- playlist ---------------------------------------------------------
-  if (plGo) plGo.addEventListener('click', function () {
-    if (!authed) return;
-    var url = (plUrl.value || '').trim();
-    if (!url) return;
-    var source = srcSel ? srcSel.value : 'youtube';
+  // ---- playlist / pasted url ------------------------------------------
+  // shared by the playlist box and the search box's url detection: one
+  // pasted suno song / playlist / album, soundcloud set, or youtube
+  // playlist url queues its tracks. the service answers errors in the
+  // body (not a suno url, playlist lookup failed, ...) — show those
+  // instead of a misleading "queued 0 tracks".
+  function enqueuePlaylist(url, source) {
     plGo.disabled = true;
     setStatus('reading the playlist…');
     svc('/api/enqueue', {
@@ -225,13 +243,20 @@
       body: JSON.stringify({ source: source, playlist_url: url }),
     }).then(function (r) {
       if (r.status === 401) { showPass(); throw new Error('auth'); }
-      return r.json();
-    }).then(function (d) {
+      return r.json().then(function (d) { return { status: r.status, body: d }; });
+    }).then(function (res) {
       plGo.disabled = false;
-      var n = (d && d.queued) || 0;
-      var skipped = (d && d.skipped) || 0;
-      setStatus('queued ' + n + ' track' + (n === 1 ? '' : 's') + ' from the playlist'
-        + (skipped ? ' (' + skipped + ' already in the library)' : '') + '.');
+      var d = res.body || {};
+      if (d.error) {
+        setStatus(d.error);
+      } else {
+        var n = d.queued || 0;
+        var skipped = d.skipped || 0;
+        var msg = 'queued ' + n + ' track' + (n === 1 ? '' : 's');
+        if (n !== 1) msg += ' from the playlist';
+        if (skipped) msg += ' (' + skipped + ' already in the library)';
+        setStatus(msg + '.');
+      }
       plUrl.value = '';
       refreshQueue();
     }).catch(function (e) {
@@ -239,7 +264,75 @@
       if (e && e.message === 'auth') return;
       setStatus('could not read that playlist — check the url.');
     });
+  }
+  if (plGo) plGo.addEventListener('click', function () {
+    if (!authed) return;
+    var url = (plUrl.value || '').trim();
+    if (!url) return;
+    var source = srcSel ? srcSel.value : 'youtube';
+    enqueuePlaylist(url, source);
   });
+
+  // ---- recently added (live: the build-time list goes stale) ------------
+  // the /add page's "recently added" list is baked at build time, so it
+  // says "nothing added yet" until the next rebuild even when downloads
+  // have landed. refresh it from the service's public library.json so a
+  // download shows up here right away. rows reuse the track_li markup
+  // (a.t + data-*), so the player registry picks them up via
+  // window.__playerRegisterRows and they play inline like the rest.
+  var recentEl = document.getElementById('add-recent');
+  var recentCountEl = document.getElementById('add-recent-count');
+  var lastDone = -1;
+  function escHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function slugFor(e) {
+    var prefix = { youtube: 'yt-', soundcloud: 'sc-', suno: 'suno-' }[e.source] || '';
+    var raw = String(e.id || '').split(':').slice(1).join(':');
+    return prefix + raw;
+  }
+  function refreshLibrary() {
+    if (!recentEl) return;
+    svc('/api/library.json').then(function (r) {
+      if (!r.ok) throw new Error('library fetch failed');
+      return r.json();
+    }).then(function (lib) {
+      var items = (Array.isArray(lib) ? lib : []).slice().sort(function (a, b) {
+        return String(b.added_at || '').localeCompare(String(a.added_at || ''));
+      }).slice(0, 50);
+      if (!items.length) {
+        recentEl.innerHTML = '<li><span class="sub">nothing added yet — search above and queue a track.</span></li>';
+      } else {
+        recentEl.innerHTML = items.map(function (e) {
+          var dur = Math.max(0, Math.floor(e.duration || 0));
+          var durStr = Math.floor(dur / 60) + ':' + ('0' + (dur % 60)).slice(-2);
+          var clip = e.source === 'suno' ? String(e.id || '').split(':').slice(1).join(':') : '';
+          var attrs = ' data-id="' + escHtml(e.id) + '"'
+            + ' data-url="' + escHtml(e.audio_url) + '"'
+            + ' data-dur="' + (dur * 1000) + '"'
+            + ' data-artist="' + escHtml(e.artist) + '"'
+            + ' data-source="' + escHtml(e.source) + '"'
+            + (clip ? ' data-suno-clip="' + escHtml(clip) + '"' : '')
+            + (e.album ? ' data-album="' + escHtml(e.album) + '"' : '')
+            + (e.cover_url ? ' data-cover="' + escHtml(e.cover_url) + '"' : '');
+          return '<li data-title="' + escHtml(((e.title || '') + ' ' + (e.artist || '')).toLowerCase()) + '">'
+            + '<a class="t has-artist" href="/track/' + escHtml(slugFor(e)) + '/"' + attrs + '>'
+            + '<span class="t-title">' + escHtml(e.title) + '</span>'
+            + '<span class="t-artist">' + escHtml(e.artist) + '</span>'
+            + '<span class="src">' + escHtml(e.source) + '</span>'
+            + '<span class="dur">[' + durStr + ']</span></a></li>';
+        }).join('');
+      }
+      if (recentCountEl) {
+        recentCountEl.textContent = '(' + items.length + ' track' + (items.length === 1 ? '' : 's') + ')';
+      }
+      if (window.__playerRegisterRows) window.__playerRegisterRows(recentEl);
+    }).catch(function () {
+      /* leave the build-time snapshot in place */
+    });
+  }
 
   // ---- download queue ---------------------------------------------------
   function refreshQueue() {
@@ -249,6 +342,10 @@
       return r.json();
     }).then(function (d) {
       var jobs = Array.isArray(d) ? d : ((d && d.jobs) || []);
+      var done = 0;
+      jobs.forEach(function (j) { if (j.status === 'done') done += 1; });
+      if (lastDone !== -1 && done !== lastDone) refreshLibrary();
+      lastDone = done;
       queueEl.innerHTML = '';
       if (!jobs.length) {
         var li0 = document.createElement('li');
@@ -296,5 +393,6 @@
 
   refreshDisk();
   diskTimer = setInterval(refreshDisk, 30000);
+  refreshLibrary();
   checkAuth();
 })();
