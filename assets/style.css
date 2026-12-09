@@ -208,3 +208,11 @@ ul.artist-rows li{padding:0;border-bottom:1px solid #111}
 ul.artist-rows li a{display:flex;gap:10px;align-items:baseline;padding:8px 4px;color:#d8ffe9}
 ul.artist-rows li a:hover{color:#00ff66;text-decoration:none}
 ul.artist-rows li a .count{color:#00e5d0;font-size:14px}
+/* lyrics: track pages + the full-screen player panel. plain text,
+   pre-wrapped, readable — never a placeholder when there are none. */
+.lyrics{margin:24px 0;max-width:640px}
+.lyrics h2{margin:0 0 8px}
+.lyrics pre{white-space:pre-wrap;word-wrap:break-word;margin:0;color:#d8ffe9;font:inherit;font-size:14px;line-height:1.6}
+#fs-lyrics{margin:16px 0 24px;border-top:1px solid #222;padding-top:12px}
+#fs-lyrics h2{border:0;margin:0 0 8px;font-size:16px}
+#fs-lyrics pre{white-space:pre-wrap;word-wrap:break-word;margin:0;color:#d8ffe9;font:inherit;font-size:14px;line-height:1.6;max-height:40vh;overflow-y:auto}

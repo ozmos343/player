@@ -1,7 +1,7 @@
-// assets/add.js — the /add page: search youtube / soundcloud, queue
-// downloads on the tunes-add service (EC2), watch the download queue,
-// live disk space. the service url comes from the page's data-service
-// attribute (baked by build.py from ADD_SERVICE_URL). auth is a
+// assets/add.js — the /add page: search youtube / soundcloud / suno,
+// queue downloads on the tunes-add service (EC2), watch the download
+// queue, live disk space. the service url comes from the page's
+// data-service attribute (baked by build.py from ADD_SERVICE_URL). auth is a
 // passcode session cookie from the service (/api/login) — the page
 // prompts once and stays logged in on this device. nothing here touches
 // the play log or the library index; downloads land in the library via
@@ -131,7 +131,7 @@
       }).then(function (res) {
         goBtn.disabled = false;
         if (res.status === 429) {
-          setStatus('youtube is rate-limiting right now — wait a bit and try again.');
+          setStatus(source + ' is rate-limiting right now — wait a bit and try again.');
           return;
         }
         var items = Array.isArray(res.body) ? res.body : ((res.body && res.body.results) || []);

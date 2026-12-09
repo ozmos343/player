@@ -24,6 +24,7 @@ import os
 import re
 import sqlite3
 import sys
+import unicodedata
 import urllib.parse
 import urllib.request
 from collections import OrderedDict
@@ -38,6 +39,7 @@ AUDIO_HOST = os.environ.get("PLAYER_AUDIO_HOST", "https://audio.casuconsulto.cli
 SITE = os.environ.get("PLAYER_SITE_URL", "https://tunes.casuconsulto.click")  # custom subdomain, oz's call Dec 7 2026
 ADD_SERVICE_URL = os.environ.get("ADD_SERVICE_URL", "https://add.casuconsulto.click")
 ADDED_CACHE = os.path.join(SRC, "added.json")
+SUNO_DB = os.path.join(HOME, "workspace/suno/ozmos.db")
 
 UUID_RE = re.compile(r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]\.mp3$")
 
@@ -71,6 +73,23 @@ def load_suno_files():
     return out
 
 
+def load_suno_lyrics():
+    """clip id -> lyrics text for seed suno tracks, from ozmos.db.
+
+    the lyrics column holds the plain-text lyrics suno was given (or
+    "[Instrumental]" for instrumental tracks). empty / missing stays
+    out of the map, so those tracks get lyrics=None. 541 of the 606
+    public tracks have lyrics; the other 65 stay lyric-less.
+    """
+    out = {}
+    con = sqlite3.connect(f"file:{SUNO_DB}?mode=ro", uri=True)
+    for clip, lyrics in con.execute("SELECT id, lyrics FROM suno_songs"):
+        if lyrics and lyrics.strip():
+            out[clip] = lyrics
+    con.close()
+    return out
+
+
 def load_added():
     """completed /add downloads, from the tunes-add service.
 
@@ -79,9 +98,10 @@ def load_added():
     so a build never silently drops the added tracks: if the fetch fails
     and a cache exists, warn and use the cache; if the fetch fails and
     there is no cache, fail loudly instead of building without them.
-    entries: id (yt:<vid> or sc:<tid>), title, artist, album, duration
-    (seconds), audio_url, cover_url (or null), added_at, origin_url,
-    source. duration defensively accepts milliseconds too (>10000).
+    entries: id (yt:<vid>, sc:<tid> or suno:<clip-id>), title, artist,
+    album, duration (seconds), audio_url, cover_url (or null), added_at,
+    origin_url, source, lyrics (plain text or ""), synced_lyrics (LRC
+    text or ""). duration defensively accepts milliseconds too (>10000).
     """
     data = None
     try:
@@ -103,7 +123,7 @@ def load_added():
     for e in data:
         for k in ("id", "title", "artist", "duration", "audio_url", "source"):
             assert k in e, f"added entry missing {k}: {e}"
-        assert e["source"] in ("youtube", "soundcloud"), f"bad added source: {e['source']}"
+        assert e["source"] in ("youtube", "soundcloud", "suno"), f"bad added source: {e['source']}"
         if e["id"] in seen:
             print(f"warn: duplicate added id {e['id']}, keeping first", file=sys.stderr)
             continue
@@ -142,7 +162,12 @@ for t in music:
         "source": "soundcloud",
         "suno_group": None,
         "permalink_url": t["permalink_url"],
+        "lyrics": None,
+        "synced_lyrics": None,
     })
+
+suno_lyrics = load_suno_lyrics()
+print(f"suno lyrics: {len([c for c in suno_lyrics if c in {s['id'] for s in suno_pub}])} of {len(suno_pub)} public tracks have lyrics in ozmos.db")
 
 v45_n = 0
 for s in suno_pub:
@@ -165,23 +190,28 @@ for s in suno_pub:
         "permalink_url": f"https://suno.com/song/{clip}",
         "created_at": s.get("created_at"),
         "model": s.get("model"),
+        "lyrics": suno_lyrics.get(clip),
+        "synced_lyrics": None,
     })
 assert v45_n == 71, v45_n
 
-# added tracks (from /add): youtube gets its own section; soundcloud
-# downloads join the soundcloud section under their uploader. ids are
-# yt:<video_id> / sc:<track_id> — a download of a track already in the
-# seed is refused by the service's dedup, but assert here too so a
-# stale cache can never silently double a track.
+# added tracks (from /add): youtube gets its own section, suno gets its
+# own "suno — added" section; soundcloud downloads join the soundcloud
+# section under their uploader. ids are yt:<video_id> / sc:<track_id> /
+# suno:<clip-id> — a download of a track already in the seed is refused
+# by the service's dedup, but assert here too so a stale cache can never
+# silently double a track. lyrics / synced_lyrics pass through from the
+# service entry (plain text / LRC, or "" when absent).
 _seed_ids = {t["id"] for t in tracks}
 for e in added:
     assert e["id"] not in _seed_ids, f"added track already in the library: {e['id']}"
     dur_s = float(e["duration"])
     if dur_s > 10000:  # milliseconds, not seconds
         dur_s = dur_s / 1000.0
+    slug_prefix = {"youtube": "yt-", "soundcloud": "sc-", "suno": "suno-"}[e["source"]]
     tracks.append({
         "id": e["id"],
-        "slug": ("yt-" if e["source"] == "youtube" else "sc-") + e["id"].split(":", 1)[1],
+        "slug": slug_prefix + e["id"].split(":", 1)[1],
         "title": e["title"],
         "artist": e["artist"],
         "album": (e.get("album") or "").strip() or None,
@@ -193,6 +223,8 @@ for e in added:
         "permalink_url": e.get("origin_url") or e["audio_url"],
         "created_at": e.get("added_at"),
         "added": True,
+        "lyrics": (e.get("lyrics") or "").strip() or None,
+        "synced_lyrics": (e.get("synced_lyrics") or "").strip() or None,
     })
 assert len(tracks) == 1232 + len(added), len(tracks)
 
@@ -216,7 +248,9 @@ su_pub = sorted(sorted([t for t in tracks if t.get("suno_group") == "published"]
                 key=lambda t: t.get("created_at") or "", reverse=True)
 yt = sorted([t for t in tracks if t["source"] == "youtube"],
             key=lambda t: t.get("created_at") or "", reverse=True)
-tracks = sc + su_v45 + su_pub + yt
+su_added = sorted([t for t in tracks if t["source"] == "suno" and t.get("added")],
+                  key=lambda t: t.get("created_at") or "", reverse=True)
+tracks = sc + su_v45 + su_pub + su_added + yt
 
 # next/prev links follow data.json order
 for i, t in enumerate(tracks):
@@ -231,7 +265,6 @@ for i, t in enumerate(tracks):
 # for closest, or several clips at the same gap, matches nothing rather
 # than guessing wrong. matched tracks get a suno_clip_id field, which the
 # share-to-remix action uses.
-SUNO_DB = os.path.join(HOME, "workspace/suno/ozmos.db")
 MATCH_TOL_S = 3.0
 
 
@@ -509,6 +542,14 @@ ul.artist-rows li{padding:0;border-bottom:1px solid #111}
 ul.artist-rows li a{display:flex;gap:10px;align-items:baseline;padding:8px 4px;color:#d8ffe9}
 ul.artist-rows li a:hover{color:#00ff66;text-decoration:none}
 ul.artist-rows li a .count{color:#00e5d0;font-size:14px}
+/* lyrics: track pages + the full-screen player panel. plain text,
+   pre-wrapped, readable — never a placeholder when there are none. */
+.lyrics{margin:24px 0;max-width:640px}
+.lyrics h2{margin:0 0 8px}
+.lyrics pre{white-space:pre-wrap;word-wrap:break-word;margin:0;color:#d8ffe9;font:inherit;font-size:14px;line-height:1.6}
+#fs-lyrics{margin:16px 0 24px;border-top:1px solid #222;padding-top:12px}
+#fs-lyrics h2{border:0;margin:0 0 8px;font-size:16px}
+#fs-lyrics pre{white-space:pre-wrap;word-wrap:break-word;margin:0;color:#d8ffe9;font:inherit;font-size:14px;line-height:1.6;max-height:40vh;overflow-y:auto}
 """
 os.makedirs(os.path.join(SRC, "assets"), exist_ok=True)
 with open(os.path.join(SRC, "assets/style.css"), "w") as f:
@@ -578,23 +619,35 @@ def track_li(t, search_extra, show_artist=False):
 
 
 def slugify(s):
-    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "artist"
+    # NFKD-fold first: a stylised artist name like 𝐀𝐈𝐝𝐚𝐭𝐚 (mathematical
+    # bold) folds to plain ascii "aidata" instead of collapsing to the
+    # "artist" fallback — which would collide the moment a second
+    # all-non-ascii artist arrives and trip the uniqueness assert.
+    folded = unicodedata.normalize("NFKD", s)
+    ascii_s = "".join(c for c in folded if not unicodedata.combining(c))
+    ascii_s = ascii_s.encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", "-", ascii_s.lower()).strip("-") or "artist"
 
 
-# artists: one page per artist — soundcloud accounts, soundcloud
-# uploaders from /add, youtube artists from /add — plus suno as one
-# artist. slugs must be unique.
-non_suno = [t for t in tracks if t["source"] != "suno"]
-artist_names = sorted({t["artist"] for t in non_suno}) + ["suno"]
+# artists: one page per artist — soundcloud accounts, soundcloud /
+# youtube / suno uploaders from /add, plus suno as one artist for the
+# seed suno tracks (artist "suno"). keyed by artist name across ALL
+# tracks: the old filter (source != "suno") dropped added suno tracks
+# entirely, so a real artist who only arrives via a suno download got
+# no page at all. slugs must be unique.
+artist_names = sorted({t["artist"] for t in tracks if t["artist"] != "suno"}) + ["suno"]
 artist_slug = {a: slugify(a) for a in artist_names}
 assert len(set(artist_slug.values())) == len(artist_slug), "artist slug collision"
 
 artist_tracks = {}
 for a in artist_names:
     if a == "suno":
-        artist_tracks[a] = su_v45 + su_pub
+        # seed suno tracks, in group order — plus any added suno track
+        # whose artist is literally "suno" (none expected, but it must
+        # land somewhere rather than vanish).
+        artist_tracks[a] = su_v45 + su_pub + [t for t in tracks if t["artist"] == "suno" and t.get("added")]
     else:
-        artist_tracks[a] = [t for t in non_suno if t["artist"] == a]
+        artist_tracks[a] = [t for t in tracks if t["artist"] == a]
 
 # soundcloud section on the index: seeded accounts + /add uploaders.
 sc_artists = sorted({t["artist"] for t in tracks if t["source"] == "soundcloud"})
@@ -679,6 +732,7 @@ def player_chrome():
 <h2 id="fs-title">nothing playing</h2>
 <p class="sub" id="fs-artist"></p>
 <p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button></p>
+<section id="fs-lyrics" hidden><h2>lyrics</h2><pre id="fs-lyrics-text"></pre></section>
 </div>
 <div class="fs-bottom">
 <p class="jp-time"><span id="fs-elapsed">0:00</span> / <span id="fs-total">0:00</span></p>
@@ -737,6 +791,16 @@ for label, group, lst in [("suno — v45 originals", "v45-originals", su_v45),
         f'<details class="group" data-group="suno-{group}" id="suno-{group}">\n'
         f'<summary class="ghead">{label} <span class="count">({plural(len(lst))})</span></summary>\n'
         f'<ul class="tracks">\n{items}\n</ul>\n</details>'
+    )
+
+# suno downloads from /add: their own group, newest first, artist in
+# the row (the group is mixed artists, unlike the seed suno groups).
+if su_added:
+    su_added_items = "\n".join(track_li(t, t["artist"], show_artist=True) for t in su_added)
+    sections.append(
+        f'<details class="group" data-group="suno-added" id="suno-added">\n'
+        f'<summary class="ghead">suno — added <span class="count">({plural(len(su_added))})</span></summary>\n'
+        f'<ul class="tracks">\n{su_added_items}\n</ul>\n</details>'
     )
 
 # youtube downloads from /add: their own group, newest first, artist in
@@ -976,10 +1040,10 @@ recent_html = (f"""<h2>recently added <span class="count">({plural(len(recent))}
 <ul class="tracks">
 {recent_items}
 </ul>""" if recent else '<p class="sub">nothing added yet — search above and queue a track.</p>')
-add_html = head("add — player", "search youtube and soundcloud, queue downloads, grow the library.", SITE + "/add/", OG) + f"""<body>
+add_html = head("add — player", "search youtube, soundcloud and suno, queue downloads, grow the library.", SITE + "/add/", OG) + f"""<body>
 {nav_row()}
 <h1>add<span class="accent">_</span></h1>
-<p class="sub">search youtube or soundcloud, tap a result to queue it. the box downloads it in the background, tags it, and it shows up in the library.</p>
+<p class="sub">search youtube, soundcloud or suno, tap a result to queue it. the box downloads it in the background, tags it, and it shows up in the library.</p>
 <section id="add" data-service="{esc(ADD_SERVICE_URL)}">
 <div id="add-disk"><p class="sub">disk: checking&hellip;</p><div class="bar"><i style="width:0%"></i></div></div>
 <div id="add-pass" hidden>
@@ -989,8 +1053,8 @@ add_html = head("add — player", "search youtube and soundcloud, queue download
 </div>
 <div id="add-main" hidden>
 <div id="add-search">
-<input id="add-q" type="search" placeholder="search youtube or soundcloud&hellip;" aria-label="search" />
-<select id="add-source" aria-label="source"><option value="youtube">youtube</option><option value="soundcloud">soundcloud</option></select>
+<input id="add-q" type="search" placeholder="search youtube, soundcloud or suno&hellip;" aria-label="search" />
+<select id="add-source" aria-label="source"><option value="youtube">youtube</option><option value="soundcloud">soundcloud</option><option value="suno">suno</option></select>
 <button id="add-go" type="button">search</button>
 </div>
 <div id="add-playlist">
@@ -1024,7 +1088,8 @@ print(f"add: page + {len(recent)} recently added")
 for t in tracks:
     d = os.path.join(SRC, "track", t["slug"])
     os.makedirs(d, exist_ok=True)
-    src_tag = {"soundcloud": "soundcloud", "suno": f"suno / {t['suno_group']}", "youtube": "youtube"}[t["source"]]
+    src_tag = {"soundcloud": "soundcloud", "youtube": "youtube"}.get(t["source"]) or (
+        f"suno / {t['suno_group']}" if t.get("suno_group") else ("suno / added" if t.get("added") else "suno"))
     pl_label = {"soundcloud": "soundcloud permalink", "suno": "suno page", "youtube": "youtube page"}[t["source"]]
     album_bit = f" &middot; album <b>{esc(t['album'])}</b>" if t.get("album") else ""
     cover_img = f'<p><img class="album-cover" src="{esc(t["cover_url"])}" alt="" /></p>' if t.get("cover_url") else ""
@@ -1033,6 +1098,11 @@ for t in tracks:
         suno_tag = f' <a class="tag cyan" href="https://suno.com/song/{t["suno_clip_id"]}">on suno &nearr;</a>'
     prev_link = f'<a href="/track/{t["prev_slug"]}/">&larr; prev</a>' if t["prev_slug"] else '<span class="sub">&larr; prev</span>'
     next_link = f'<a href="/track/{t["next_slug"]}/">next &rarr;</a>' if t["next_slug"] else '<span class="sub">next &rarr;</span>'
+    # lyrics section only when the track has lyrics — no section, no
+    # placeholder, when it doesn't. escaped, pre-wrapped, below the
+    # player controls so it never blocks playback.
+    lyrics_html = (f'<section class="lyrics"><h2>lyrics</h2><pre>{esc(t["lyrics"])}</pre></section>'
+                   if t.get("lyrics") else "")
     desc = f"{t['title']} — {t['artist']}. {dur(t['duration_ms'])}. {src_tag}."
     page = head(
         f"{t['title']} — {t['artist']} | player",
@@ -1050,6 +1120,7 @@ for t in tracks:
 <input id="jp-seek" type="range" min="0" max="{t['duration_ms'] // 1000}" step="1" value="0" aria-label="seek" />
 </div>
 <p class="meta"><a href="{esc(t['audio_url'])}">download / open the mp3 directly</a></p>
+{lyrics_html}
 <p class="sub" id="play-note">a play counts once you've listened for 30 seconds{" (or heard it through, for tracks under 30 seconds)" if t['duration_ms'] < 30000 else ""} — every second you listen is counted too.</p>
 <div id="nowbar">
 <button id="pp" type="button">play</button>
