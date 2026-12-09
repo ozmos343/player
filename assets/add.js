@@ -6,9 +6,19 @@
 // prompts once and stays logged in on this device. nothing here touches
 // the play log or the library index; downloads land in the library via
 // the service's library.json, picked up by build.py on the next build.
+//
+// spa shape: initAdd() starts the page (disk poll, queue poll, library
+// refresh, auth check) and destroy() stops both polls — the timers are
+// the only thing that outlives the swapped-out nodes, so clearing them
+// is the whole teardown. the script auto-runs on a full load; the
+// player calls window.__spaAdd.init() after an in-app navigation to
+// /add, and .destroy() when navigating away.
 (function () {
-  var root = document.getElementById('add');
-  if (!root) return;
+  var currentDestroy = null;
+  function initAdd() {
+    if (currentDestroy) return; // already running on this page
+    var root = document.getElementById('add');
+    if (!root) return;
   var SERVICE = (root.getAttribute('data-service') || '').replace(/\/+$/, '');
   if (!SERVICE) return;
 
@@ -391,8 +401,24 @@
     });
   }
 
-  refreshDisk();
-  diskTimer = setInterval(refreshDisk, 30000);
-  refreshLibrary();
-  checkAuth();
+    refreshDisk();
+    diskTimer = setInterval(refreshDisk, 30000);
+    refreshLibrary();
+    checkAuth();
+    // teardown for in-app navigation away from /add: stop both polls
+    // (the queue poll every 2s, the disk poll every 30s). the listeners
+    // live on nodes discarded with the content, so the timers are the
+    // only leak — clearing them is the whole teardown.
+    currentDestroy = function () {
+      if (queueTimer) { clearInterval(queueTimer); queueTimer = null; }
+      if (diskTimer) { clearInterval(diskTimer); diskTimer = null; }
+    };
+  }
+  window.__spaAdd = {
+    init: initAdd,
+    destroy: function () {
+      if (currentDestroy) { currentDestroy(); currentDestroy = null; }
+    },
+  };
+  initAdd();
 })();

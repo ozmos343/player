@@ -46,7 +46,6 @@ table.stats{border-collapse:collapse;margin:16px 0;max-width:640px;width:100%}
 table.stats td,table.stats th{border-bottom:1px solid #222;padding:6px 8px;text-align:left}
 table.stats td.n,table.stats th.n{text-align:right;color:#00e5d0}
 .empty{border:1px dashed #333;padding:24px;margin:24px 0;color:#9aa79f;max-width:640px}
-footer{margin-top:48px;border-top:1px dashed #333;padding-top:12px;color:#9aa79f}
 [hidden]{display:none!important}
 #nowbar{flex-wrap:wrap;row-gap:8px}
 #nowbar .jp-seek{flex:1 1 100%;max-width:none;margin:0}
@@ -65,11 +64,14 @@ ul.tracks li.playing a.t::before{content:"▶ ";color:#00ff66}
 #playlists button.danger{color:#ff00c8;border-color:#ff00c8}
 #pl-create{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
 #pl-create input{flex:1;min-width:180px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit}
-/* top bar: hamburger drawer left, la.playa wordmark, 3-dot menu right.
-   an app bar, not a page header: sticky to the top, solid background,
-   safe-area top padding, thumb-sized buttons. both menus are
-   <details>, so the nav works with no javascript — the drawer is a
-   plain list of links, the 3-dot items that need js (filter, select
+/* top bar: hamburger (side drawer) left, la.playa wordmark, 3-dot
+   menu right. an app bar, not a page header: sticky to the top, solid
+   background, safe-area top padding, thumb-sized buttons. the
+   hamburger is a real side drawer sliding in from the left, driven by
+   a checkbox (#nav-toggle) so it opens/closes with no javascript —
+   the label is the button, the backdrop label closes it, the links
+   inside navigate. the 3-dot menu stays a <details> dropdown (that
+   pattern is right for it): its items that need js (filter, select
    all) simply do nothing without it, and settings is a plain link. */
 .topbar{position:sticky;top:0;z-index:65;display:flex;align-items:center;gap:12px;background:#050505;border-bottom:1px solid #1c1c1c;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;margin:0 -16px}
 .wordmark{color:#00ff66;font-size:28px;letter-spacing:.04em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:flick 9s infinite}
@@ -81,13 +83,25 @@ h1.wordmark{margin:0;font-size:28px}
 .menu summary::-webkit-details-marker{display:none}
 .menu summary:hover{border-color:#00ff66;color:#00ff66}
 .menu summary:active{background:#131a13}
-.menu .drawer{position:absolute;top:calc(100% + 8px);left:0;background:#0a0a0a;border:1px solid #00ff66;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.7);z-index:70;min-width:280px;max-width:86vw;padding:8px}
-.menu[open ] .drawer{animation:menu-in .18s ease}
+.nav-toggle{position:absolute;opacity:0;pointer-events:none}
+.menu-btn{flex:none;cursor:pointer;color:#00e5d0;font-size:22px;line-height:1;min-width:48px;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid #00e5d0;border-radius:10px;background:#0a0a0a;padding:0 10px;transition:border-color .15s,color .15s,background .15s;-webkit-tap-highlight-color:transparent}
+.menu-btn:hover{border-color:#00ff66;color:#00ff66}
+.menu-btn:active{background:#131a13}
+.drawer{position:fixed;top:0;left:0;bottom:0;width:min(320px,86vw);background:#0a0a0a;border-right:1px solid #00ff66;box-shadow:12px 0 32px rgba(0,0,0,.7);z-index:70;padding:8px;transform:translateX(-105%);transition:transform .25s ease;overflow-y:auto}
+#nav-toggle:checked ~ .drawer{transform:translateX(0)}
+.drawer-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:69;opacity:0;pointer-events:none;transition:opacity .25s ease}
+#nav-toggle:checked ~ .drawer-backdrop{opacity:1;pointer-events:auto}
+.drawer-close{display:flex;align-items:center;justify-content:flex-end;min-height:48px;color:#00e5d0;cursor:pointer;padding:10px 12px;font-size:22px}
+.drawer-close:hover{color:#00ff66}
+.drawer a{display:flex;align-items:center;width:100%;min-height:48px;background:none;border:0;border-radius:8px;color:#d8ffe9;font:inherit;font-size:16px;cursor:pointer;padding:10px 12px;text-align:left;text-decoration:none;transition:background .15s,color .15s}
+.drawer a:hover{background:#131a13;color:#00ff66;text-decoration:none}
+.drawer a:active{background:#0d2b18}
+.menu.dots .drawer{position:absolute;top:calc(100% + 8px);left:auto;right:0;background:#0a0a0a;border:1px solid #00ff66;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.7);z-index:70;min-width:280px;max-width:86vw;padding:8px}
+.menu.dots[open ] .drawer{animation:menu-in .18s ease}
 @keyframes menu-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
-.menu.dots .drawer{left:auto;right:0}
-.menu .drawer a,.menu .drawer button{display:flex;align-items:center;width:100%;min-height:48px;background:none;border:0;border-radius:8px;color:#d8ffe9;font:inherit;font-size:16px;cursor:pointer;padding:10px 12px;text-align:left;text-decoration:none;transition:background .15s,color .15s}
-.menu .drawer a:hover,.menu .drawer button:hover{background:#131a13;color:#00ff66;text-decoration:none}
-.menu .drawer a:active,.menu .drawer button:active{background:#0d2b18}
+.menu.dots .drawer a,.menu.dots .drawer button{display:flex;align-items:center;width:100%;min-height:48px;background:none;border:0;border-radius:8px;color:#d8ffe9;font:inherit;font-size:16px;cursor:pointer;padding:10px 12px;text-align:left;text-decoration:none;transition:background .15s,color .15s}
+.menu.dots .drawer a:hover,.menu.dots .drawer button:hover{background:#131a13;color:#00ff66;text-decoration:none}
+.menu.dots .drawer a:active,.menu.dots .drawer button:active{background:#0d2b18}
 .drawer-head{display:block;color:#00ff66;font-size:13px;letter-spacing:.08em;padding:8px 12px 4px}
 #filter-wrap{margin-top:16px}
 #filter-wrap[hidden]{display:none}

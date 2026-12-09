@@ -28,9 +28,19 @@
 <link rel="icon" href="/apple-touch-icon.png" />
 </head>
 <body>
-<header class="topbar"><details class="menu" id="nav-menu"><summary aria-label="menu">&#9776;</summary><nav class="drawer" aria-label="browse"><span class="drawer-head">la.playa</span><a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a><a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a><a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a></nav></details><a class="wordmark" href="/">la.playa</a><details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary><div class="drawer"><button id="more-filter" type="button">filter</button><button id="more-select" type="button">select all</button><a href="/settings/">settings</a></div></details></header>
-<h1>playlists<span class="accent">_</span></h1>
+<header class="topbar"><input type="checkbox" id="nav-toggle" class="nav-toggle" /><label for="nav-toggle" class="menu-btn" aria-label="menu">&#9776;</label><nav class="drawer" aria-label="browse"><span class="drawer-head">la.playa</span><label for="nav-toggle" class="drawer-close" aria-label="close menu">&times;</label><a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a><a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a><a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a></nav><label for="nav-toggle" class="drawer-backdrop" aria-hidden="true"></label><a class="wordmark" href="/">la.playa</a><details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary><div class="drawer"><button id="more-filter" type="button">filter</button><button id="more-select" type="button">select all</button><a href="/settings/">settings</a></div></details></header>
 <div id="filter-wrap" hidden><input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" /></div>
+<div id="spa-content">
+<h1>playlists<span class="accent">_</span></h1>
+<main>
+<section id="playlists">
+<div id="pl-create"><input id="pl-name" type="text" placeholder="new playlist name" maxlength="100" aria-label="new playlist name" /><button id="pl-create-btn" type="button">create</button></div>
+<ul id="playlist-list"></ul>
+<p class="sub" id="pl-empty">no playlists yet — make one, then tap + on any track to add it.</p>
+<noscript><p class="sub">playlists live on the server and need javascript to load.</p></noscript>
+</section>
+</main>
+</div>
 <div id="nowbar" hidden>
 <button id="nb-prev" type="button" aria-label="previous">&larr;</button>
 <button id="nb-play" type="button">play</button>
@@ -79,17 +89,9 @@
 <button id="sel-cancel" type="button">cancel</button>
 </div>
 <script defer src="/assets/index-player.js"></script>
+<script defer src="/assets/add.js"></script>
+<script defer src="/assets/settings.js"></script>
+<script defer src="/assets/recaps.js"></script>
 
-<main>
-<section id="playlists">
-<div id="pl-create"><input id="pl-name" type="text" placeholder="new playlist name" maxlength="100" aria-label="new playlist name" /><button id="pl-create-btn" type="button">create</button></div>
-<ul id="playlist-list"></ul>
-<p class="sub" id="pl-empty">no playlists yet — make one, then tap + on any track to add it.</p>
-<noscript><p class="sub">playlists live on the server and need javascript to load.</p></noscript>
-</section>
-</main>
-<footer>
-<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a></p>
-</footer>
 </body>
 </html>

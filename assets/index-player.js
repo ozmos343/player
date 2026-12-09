@@ -31,6 +31,26 @@
 // playback path (play next, multi-select play, shuffle, repeat) flows
 // through loadTrack/finishTrack, so seconds are never lost or double-
 // counted.
+//
+// single-page navigation: the player lives in a persistent app shell
+// (this script, the <audio> element, the now-bar, the full-screen
+// player and the queue sheet all sit outside #spa-content), and in-app
+// navigation fetches the target page, swaps #spa-content, and pushStates
+// the real url — the audio never stops, the queue never resets. the
+// static pages still render server-side with real urls (no-js rule),
+// so a direct load, a refresh, or a js-off client gets the full page;
+// a refresh mid-play resets the player, as before. back/forward go
+// through popstate and re-fetch the same way. listen accounting is
+// untouched by navigation: pagehide no longer fires on an in-app move,
+// but nothing needs flushing there — playback continues, the counters
+// keep accumulating for the same track, and pause / ended / track
+// switch still flush exactly as before, so no seconds are lost or
+// double-counted. multi-select is cleared on navigation (a selection
+// belongs to the page it was made on). the filter input lives in the
+// shell and is cleared + hidden on navigation, so a filter typed on
+// one page never carries to the next. /add, /settings/ and /recaps/
+// re-init through their window.__spa* hooks (see afterSwap); /add's
+// polling is torn down on leaving, so it never leaks.
 (function () {
   var audio = document.getElementById('player');
   if (!audio) return;
@@ -163,6 +183,7 @@
   var qsNow = document.getElementById('qs-now');
   var qsList = document.getElementById('qs-list');
   var navQueue = document.getElementById('nav-queue');
+  var navToggle = document.getElementById('nav-toggle');
   var ctxEl = document.getElementById('ctx');
   var toastEl = document.getElementById('toast');
   var filterInput = document.getElementById('filter');
@@ -170,14 +191,21 @@
   var moreFilter = document.getElementById('more-filter');
   var moreSelect = document.getElementById('more-select');
   var moreMenu = document.getElementById('more-menu');
-  var navMenu = document.getElementById('nav-menu');
+  // (no nav-menu element any more: the hamburger is the #nav-toggle
+  // checkbox drawer, closed by closeDrawer() in closeMenus.)
   var chooser = null;
 
-  // close the header menus (<details> drawers stay open after a click
-  // that doesn't navigate, e.g. the queue item or a 3-dot action).
+  // close the header menus (the 3-dot <details>, and the hamburger
+  // side drawer, whose state is the #nav-toggle checkbox — unchecking
+  // it slides the drawer back out). the drawer label itself is
+  // excluded from the outside-tap handler below, so opening it via
+  // the label is never immediately undone by this.
+  function closeDrawer() {
+    if (navToggle) navToggle.checked = false;
+  }
   function closeMenus() {
     if (moreMenu) moreMenu.removeAttribute('open');
-    if (navMenu) navMenu.removeAttribute('open');
+    closeDrawer();
   }
 
   // ---- state ---------------------------------------------------------
@@ -311,7 +339,7 @@
   function visibleIds() {
     return order.filter(function (id) {
       var t = tracks[id];
-      if (!t) return false;
+      if (!t || !t.link || !t.link.isConnected) return false;
       return rowInContext(t.link.closest('li'));
     });
   }
@@ -1124,7 +1152,10 @@
       if (wrap) wrap.style.display = (!q || hit) ? '' : 'none';
     });
   }
-  if (filterInput) filterInput.addEventListener('input', applyFilter);
+  // the filter listener is attached by refreshPageEls (controls section
+  // below, and again after every content swap) — one place owns it, so
+  // a swapped-in filter node gets wired and the shell node never gets
+  // a second listener.
 
   // ---- wire up the list (delegated: one listener per list, not per row) -----
   // a named function, not just a forEach: rows rendered after load
@@ -1192,15 +1223,24 @@
   // after load get one too.)
 
   // ---- group open/close: page the list when it opens -----------------------
-  document.querySelectorAll('details.group').forEach(function (sec) {
-    sec.addEventListener('toggle', function () {
-      if (sec.open) applyPaging(sec.querySelector('ul.tracks'));
+  // a named function so swapped-in groups get the same wiring (afterSwap).
+  function wireGroups() {
+    document.querySelectorAll('details.group').forEach(function (sec) {
+      if (sec.dataset.pgWired) return;
+      sec.dataset.pgWired = '1';
+      sec.addEventListener('toggle', function () {
+        if (sec.open) applyPaging(sec.querySelector('ul.tracks'));
+      });
     });
-  });
+  }
+  wireGroups();
   // flat lists (artist pages) get paging at load; grouped lists on open.
-  document.querySelectorAll('ul.tracks').forEach(function (ul) {
-    if (!ul.closest('details.group')) applyPaging(ul);
-  });
+  function pageFlatLists() {
+    document.querySelectorAll('ul.tracks').forEach(function (ul) {
+      if (!ul.closest('details.group')) applyPaging(ul);
+    });
+  }
+  pageFlatLists();
 
   // ---- audio events --------------------------------------------------------
   audio.addEventListener('loadedmetadata', function () {
@@ -1319,14 +1359,37 @@
     if (!currentId) return;
     openSheet();
   });
-  if (plCreateBtn) {
-    plCreateBtn.addEventListener('click', function () {
-      var name = (plName.value || '').trim();
-      if (!name) return;
-      plName.value = '';
-      createPlaylist(name);
-    });
+  // ---- page elements that live inside #spa-content -------------------
+  // the playlists section, the create button and the filter input are
+  // re-created on every content swap, so the references captured at
+  // load go stale: re-query them after a swap (and once at load) and
+  // re-render the playlists when the section is present. the dataset
+  // guards keep a node that survives (the shell filter input) from
+  // getting a second listener.
+  function refreshPageEls() {
+    plSec = document.getElementById('playlists');
+    plList = document.getElementById('playlist-list');
+    plEmpty = document.getElementById('pl-empty');
+    plName = document.getElementById('pl-name');
+    plCreateBtn = document.getElementById('pl-create-btn');
+    filterInput = document.getElementById('filter');
+    filterWrap = document.getElementById('filter-wrap');
+    if (plCreateBtn && !plCreateBtn.dataset.wired) {
+      plCreateBtn.dataset.wired = '1';
+      plCreateBtn.addEventListener('click', function () {
+        var name = (plName.value || '').trim();
+        if (!name) return;
+        plName.value = '';
+        createPlaylist(name);
+      });
+    }
+    if (filterInput && !filterInput.dataset.wired) {
+      filterInput.dataset.wired = '1';
+      filterInput.addEventListener('input', applyFilter);
+    }
+    if (plSec) renderPlaylists();
   }
+  refreshPageEls();
   // multi-select bar
   if (selToggle) selToggle.addEventListener('click', function () {
     if (selecting) exitSelect();
@@ -1390,7 +1453,13 @@
   document.addEventListener('click', function (ev) {
     if (ctxEl && !ctxEl.hidden && !ctxEl.contains(ev.target)) closeCtx();
     // tapping outside a header menu closes it, like a native drawer.
-    if (!ev.target.closest('#nav-menu, #more-menu')) closeMenus();
+    // the drawer and its labels are excluded: tapping the hamburger
+    // label toggles the checkbox itself, and tapping a drawer link is
+    // handled by the spa navigation below (which closes the drawer).
+    // the checkbox itself is excluded too: a label tap fires a second
+    // click on the checkbox, which bubbles here — closing the drawer
+    // on that event would undo the open it just performed.
+    if (ev.target.closest && !ev.target.closest('#more-menu, .drawer, label[for="nav-toggle"], #nav-toggle')) closeMenus();
   });
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
@@ -1405,6 +1474,116 @@
     if (document.hidden) postListen(true);
   });
   window.addEventListener('pagehide', function () { postListen(true); });
+
+  // ---- single-page navigation -----------------------------------------
+  // the shell (header, filter, now-bar, <audio>, full-screen player,
+  // queue sheet) sits outside #spa-content, so it survives a swap:
+  // the audio element is never re-created, the queue array and the
+  // counters live on in this closure, and playback continues across
+  // the navigation. what resets: the content itself (groups start
+  // collapsed, as on a fresh load), the filter (cleared + hidden),
+  // any multi-select (cleared — a selection belongs to its page),
+  // the /add polling (torn down, re-started on return), and the
+  // scroll position (top, unless the destination is #queue). what
+  // does not reset: the track, the play position, the queue, the
+  // now-bar, the full-screen player, shuffle/repeat, the tap settings.
+  // a refresh still reloads everything (the player resets, as before)
+  // and the refreshed page is the right page, server-rendered.
+  // track pages are NOT spa targets: they carry their own player.js
+  // and no shell, so their links fall through to a full load — row
+  // taps never navigate there anyway (they play inline).
+  var activePageModule = null; // 'add' | 'settings' | 'recaps' | null
+  function detectPageModule() {
+    if (document.getElementById('add')) return 'add';
+    if (document.getElementById('settings')) return 'settings';
+    if (document.getElementById('stats')) return 'recaps';
+    return null;
+  }
+  function teardownPageModule() {
+    if (activePageModule === 'add' && window.__spaAdd) window.__spaAdd.destroy();
+    else if (activePageModule === 'settings' && window.__spaSettings) window.__spaSettings.destroy();
+    else if (activePageModule === 'recaps' && window.__spaRecaps) window.__spaRecaps.destroy();
+    activePageModule = null;
+  }
+  function initPageModule() {
+    teardownPageModule();
+    activePageModule = detectPageModule();
+    if (activePageModule === 'add' && window.__spaAdd) window.__spaAdd.init();
+    else if (activePageModule === 'settings' && window.__spaSettings) window.__spaSettings.init();
+    else if (activePageModule === 'recaps' && window.__spaRecaps) window.__spaRecaps.init();
+  }
+  function isSpaPath(path) {
+    return /^\/(?:files\/|artists\/|albums\/|artist\/[^/]+\/|album\/[^/]+\/|playlists\/|settings\/|recaps\/|add\/)?$/.test(path);
+  }
+  function afterSwap() {
+    exitSelect();
+    closeCtx();
+    closeChooser();
+    closeSheet();
+    closeMenus();
+    if (filterInput) {
+      filterInput.value = '';
+      if (filterWrap) filterWrap.hidden = true;
+    }
+    document.querySelectorAll('a.t').forEach(registerRow);
+    document.querySelectorAll('ul.tracks').forEach(wireTrackList);
+    wireGroups();
+    pageFlatLists();
+    refreshPageEls();
+    applyFilter();
+    markPlayingRow();
+    renderFS();
+    initPageModule();
+    if (window.location.hash === '#queue') openSheet();
+    else if (window.scrollTo) window.scrollTo(0, 0);
+  }
+  function spaNavigate(url, push) {
+    fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('fetch failed: ' + r.status);
+      return r.text();
+    }).then(function (html) {
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var content = doc.getElementById('spa-content');
+      var dest = document.getElementById('spa-content');
+      if (!content || !dest) throw new Error('no spa content');
+      dest.innerHTML = content.innerHTML;
+      document.title = doc.title || document.title;
+      if (push) {
+        try { history.pushState({ spa: true, url: url }, '', url); } catch (e) { /* ignore */ }
+      }
+      afterSwap();
+    }).catch(function () {
+      // anything unexpected — a failed fetch, a page without the
+      // shell — falls back to a full load, so navigation never
+      // silently dies.
+      window.location.href = url;
+    });
+  }
+  document.addEventListener('click', function (ev) {
+    if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    var a = ev.target.closest ? ev.target.closest('a[href]') : null;
+    if (!a) return;
+    if (a.getAttribute('target') === '_blank' || a.hasAttribute('download')) return;
+    var u;
+    try { u = new URL(a.getAttribute('href'), window.location.href); } catch (e) { return; }
+    if (u.origin !== window.location.origin) return;
+    if (u.hash && u.pathname === window.location.pathname && u.search === window.location.search) {
+      if (u.hash === '#queue') { ev.preventDefault(); closeMenus(); openSheet(); }
+      return;
+    }
+    if (!isSpaPath(u.pathname)) return;
+    ev.preventDefault();
+    closeMenus();
+    spaNavigate(u.href, true);
+  });
+  window.addEventListener('popstate', function () {
+    // back/forward: re-fetch the url the bar now shows. a popstate to
+    // a non-spa url (back to a track page, which was a full load)
+    // reloads it instead.
+    if (isSpaPath(window.location.pathname)) spaNavigate(window.location.href, false);
+    else window.location.href = window.location.href;
+  });
+  window.__spa = { navigate: spaNavigate, isSpaPath: isSpaPath, afterSwap: afterSwap };
 
   // ---- remote control (phone -> projector -> this demo) --------------
   // a postMessage listener so a presentation page can drive this player
@@ -1509,8 +1688,12 @@
   });
 
   setupMediaSession();
-  renderPlaylists();
+  refreshPageEls();
   renderFS();
+  // the per-page module (add / settings / recaps) auto-ran its own
+  // script on this full load; record which one is active so leaving
+  // the page tears it down (see initPageModule / afterSwap).
+  activePageModule = detectPageModule();
   // deep link: /#queue opens the queue sheet on load (the nav queue
   // item on pages without the player lands here).
   if (window.location.hash === '#queue') openSheet();
