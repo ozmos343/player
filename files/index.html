@@ -3,45 +3,34 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>files — player</title>
-<meta name="description" content="every track in one flat list — 1232 tracks, tap one to play it here." />
+<title>files — la.playa</title>
+<meta name="description" content="every track in one flat list — tap one to play it here." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://tunes.casuconsulto.click/files/" />
-<meta property="og:site_name" content="player — oz's music, counted" />
-<meta property="og:title" content="files — player" />
-<meta property="og:description" content="every track in one flat list — 1232 tracks, tap one to play it here." />
+<meta property="og:site_name" content="la.playa" />
+<meta property="og:title" content="files — la.playa" />
+<meta property="og:description" content="every track in one flat list — tap one to play it here." />
 <meta property="og:image" content="https://tunes.casuconsulto.click/assets/og-image.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="files — player" />
+<meta property="og:image:alt" content="files — la.playa" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="files — player" />
-<meta name="twitter:description" content="every track in one flat list — 1232 tracks, tap one to play it here." />
+<meta name="twitter:title" content="files — la.playa" />
+<meta name="twitter:description" content="every track in one flat list — tap one to play it here." />
 <meta name="twitter:image" content="https://tunes.casuconsulto.click/assets/og-image.png" />
 <meta name="theme-color" content="#050505" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="player" />
+<meta name="apple-mobile-web-app-title" content="la.playa" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="manifest" href="/manifest.json" />
 <link rel="stylesheet" href="/assets/style.css" />
 <link rel="icon" href="/apple-touch-icon.png" />
 </head>
 <body>
-<header>
-<h1 class="glitch">files<span class="accent">_</span></h1>
-<p class="sub">every track in one list, in library order.<br/>
-1232 tracks &middot; 626 soundcloud &middot; 606 suno &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap a track to play it here</p>
-<input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
-</header>
-<nav class="nav"><a href="/">library</a> &middot; <a href="/files/">files</a> &middot; <a href="/artists/">artists</a> &middot; <a href="/albums/">albums</a> &middot; <a href="/#queue" id="nav-queue">queue</a> &middot; <a href="/settings/">settings</a> &middot; <a href="/recaps/">recaps</a> &middot; <a href="/add/">add</a></nav>
-<div class="toolbar"><button id="sel-toggle" type="button">select tracks</button><span class="sub">multi-select: pick several, then play / add to queue / add to playlist from the bar below.</span></div>
-<section id="playlists" hidden>
-<h2>playlists</h2>
-<div id="pl-create"><input id="pl-name" type="text" placeholder="new playlist name" maxlength="100" aria-label="new playlist name" /><button id="pl-create-btn" type="button">create</button></div>
-<ul id="playlist-list"></ul>
-<p class="sub" id="pl-empty">no playlists yet — make one, then tap + on any track to add it.</p>
-</section>
+<header class="topbar"><details class="menu" id="nav-menu"><summary aria-label="menu">&#9776;</summary><nav class="drawer" aria-label="browse"><a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a><a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a><a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a></nav></details><a class="wordmark" href="/">la.playa</a><details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary><div class="drawer"><button id="more-filter" type="button">filter</button><button id="more-select" type="button">select all</button><a href="/settings/">settings</a></div></details></header>
+<h1>files<span class="accent">_</span></h1>
+<div id="filter-wrap" hidden><input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" /></div>
 <div id="nowbar" hidden>
 <button id="nb-prev" type="button" aria-label="previous">&larr;</button>
 <button id="nb-play" type="button">play</button>
@@ -55,7 +44,7 @@
 <div id="fs" hidden role="dialog" aria-label="now playing">
 <div class="fs-top"><button id="fs-close" type="button">&larr; back</button></div>
 <div class="fs-mid">
-<div class="fs-art" aria-hidden="true"><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">player_</span></div>
+<div class="fs-art" aria-hidden="true"><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">la.playa</span></div>
 <h2 id="fs-title">nothing playing</h2>
 <p class="sub" id="fs-artist"></p>
 <p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button></p>

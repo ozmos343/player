@@ -401,13 +401,30 @@ ul.tracks li.playing a.t::before{content:"▶ ";color:#00ff66}
 #playlists button.danger{color:#ff00c8;border-color:#ff00c8}
 #pl-create{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
 #pl-create input{flex:1;min-width:180px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit}
-/* shared nav: files · artists · queue · settings · recaps */
-.nav{margin:16px 0 0;color:#9aa79f;font-size:14px}
-.nav a{color:#00e5d0}
-.nav a:hover{color:#00ff66}
-.toolbar{margin:16px 0;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-.toolbar button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:36px}
-.toolbar button:hover{border-color:#00ff66;color:#00ff66}
+/* top bar: hamburger drawer left, la.playa wordmark, 3-dot menu right.
+   both menus are <details>, so the nav works with no javascript — the
+   drawer is a plain list of links, the 3-dot items that need js
+   (filter, select all) simply do nothing without it, and settings is
+   a plain link. */
+.topbar{display:flex;align-items:center;gap:12px;border-bottom:1px dashed #333;padding:12px 0;position:relative}
+.wordmark{color:#00ff66;font-size:28px;letter-spacing:.04em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:flick 9s infinite}
+.wordmark:hover{color:#00ff66;text-decoration:none}
+.wordmark a{color:#00ff66;text-decoration:none}
+h1.wordmark{margin:0;font-size:28px}
+.menu{position:relative;flex:none}
+.menu summary{list-style:none;cursor:pointer;color:#00e5d0;font-size:22px;line-height:1;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid #00e5d0;background:#0a0a0a;padding:0 10px}
+.menu summary::-webkit-details-marker{display:none}
+.menu summary:hover{border-color:#00ff66;color:#00ff66}
+.menu .drawer{position:absolute;top:calc(100% + 8px);left:0;background:#0a0a0a;border:1px solid #00ff66;z-index:70;min-width:220px;padding:8px}
+.menu.dots .drawer{left:auto;right:0}
+.menu .drawer a,.menu .drawer button{display:block;width:100%;background:none;border:0;color:#d8ffe9;font:inherit;cursor:pointer;padding:10px 8px;text-align:left;text-decoration:none}
+.menu .drawer a:hover,.menu .drawer button:hover{background:#131a13;color:#00ff66;text-decoration:none}
+#filter-wrap{margin-top:16px}
+#filter-wrap[hidden]{display:none}
+/* playlists: the track expander inside each playlist row */
+#playlists li .pl-tracks{flex:1 1 100%}
+.pl-tracks summary{cursor:pointer;color:#00e5d0;padding:6px 0;min-height:36px}
+.pl-tracks summary:hover{color:#00ff66}
 #pl-chooser{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#0a0a0a;border:1px solid #00ff66;padding:16px;z-index:70;max-width:90vw;width:360px}
 #pl-chooser h3{margin:0 0 12px;color:#00ff66;font-size:16px}
 #pl-chooser ul{list-style:none;margin:0 0 12px;padding:0}
@@ -566,7 +583,7 @@ def head(title, desc, url, og_img):
 <meta name="description" content="{esc(desc)}" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="{esc(url)}" />
-<meta property="og:site_name" content="player — oz's music, counted" />
+<meta property="og:site_name" content="la.playa" />
 <meta property="og:title" content="{esc(title)}" />
 <meta property="og:description" content="{esc(desc)}" />
 <meta property="og:image" content="{esc(og_img)}" />
@@ -580,7 +597,7 @@ def head(title, desc, url, og_img):
 <meta name="theme-color" content="#050505" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="player" />
+<meta name="apple-mobile-web-app-title" content="la.playa" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="manifest" href="/manifest.json" />
 <link rel="stylesheet" href="/assets/style.css" />
@@ -671,17 +688,35 @@ for a, alb in album_keys:
     album_slug[(a, alb)] = slug
 
 
-# ---- shared nav --------------------------------------------------------
-# library · files · artists · albums · queue · settings · recaps · add.
-# the queue item points at /#queue: on pages with the player it opens
-# the queue sheet in place (index-player.js intercepts it); anywhere
-# else it takes you to the library, which opens the sheet from the hash
-# on load.
-def nav_row():
-    return ('<nav class="nav"><a href="/">library</a> &middot; <a href="/files/">files</a> &middot; <a href="/artists/">artists</a> &middot; '
-            '<a href="/albums/">albums</a> &middot; '
-            '<a href="/#queue" id="nav-queue">queue</a> &middot; <a href="/settings/">settings</a> &middot; '
-            '<a href="/recaps/">recaps</a> &middot; <a href="/add/">add</a></nav>')
+# ---- shared header -----------------------------------------------------
+# hamburger drawer (all music-browsing nav: library, files, artists,
+# albums, queue, recaps, add, playlists) + la.playa wordmark + optional
+# 3-dot menu (filter, select all, settings). the drawer is a <details>
+# with plain links, so it works with no javascript; the queue item
+# points at /#queue: on pages with the player it opens the queue sheet
+# in place (index-player.js intercepts it); anywhere else it takes you
+# to the library, which opens the sheet from the hash on load. on the
+# index the wordmark is the h1; elsewhere it is a plain link and the
+# page has its own h1 below.
+def site_header(with_more=False, wordmark_h1=False):
+    wm = '<h1 class="wordmark"><a href="/">la.playa</a></h1>' if wordmark_h1 else '<a class="wordmark" href="/">la.playa</a>'
+    more = ('<details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary>'
+            '<div class="drawer"><button id="more-filter" type="button">filter</button>'
+            '<button id="more-select" type="button">select all</button>'
+            '<a href="/settings/">settings</a></div></details>') if with_more else ''
+    return (f'<header class="topbar">'
+            f'<details class="menu" id="nav-menu"><summary aria-label="menu">&#9776;</summary>'
+            f'<nav class="drawer" aria-label="browse">'
+            f'<a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a>'
+            f'<a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a>'
+            f'<a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a>'
+            f'</nav></details>{wm}{more}</header>')
+
+
+def filter_input():
+    # hidden until the 3-dot menu's filter item reveals it (index-player.js).
+    return ('<div id="filter-wrap" hidden><input id="filter" type="search" '
+            'placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" /></div>')
 
 
 # ---- settings markup (lives on /settings/ now, not on the index) ------
@@ -707,15 +742,7 @@ def settings_markup():
 # section on browsing pages. a separate page would stop playback and
 # lose the in-memory queue, so the sheet is an overlay like the player.
 def player_chrome():
-    return f"""{nav_row()}
-<div class="toolbar"><button id="sel-toggle" type="button">select tracks</button><span class="sub">multi-select: pick several, then play / add to queue / add to playlist from the bar below.</span></div>
-<section id="playlists" hidden>
-<h2>playlists</h2>
-<div id="pl-create"><input id="pl-name" type="text" placeholder="new playlist name" maxlength="100" aria-label="new playlist name" /><button id="pl-create-btn" type="button">create</button></div>
-<ul id="playlist-list"></ul>
-<p class="sub" id="pl-empty">no playlists yet — make one, then tap + on any track to add it.</p>
-</section>
-<div id="nowbar" hidden>
+    return f"""<div id="nowbar" hidden>
 <button id="nb-prev" type="button" aria-label="previous">&larr;</button>
 <button id="nb-play" type="button">play</button>
 <button id="nb-next" type="button" aria-label="next">&rarr;</button>
@@ -728,7 +755,7 @@ def player_chrome():
 <div id="fs" hidden role="dialog" aria-label="now playing">
 <div class="fs-top"><button id="fs-close" type="button">&larr; back</button></div>
 <div class="fs-mid">
-<div class="fs-art" aria-hidden="true"><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">player_</span></div>
+<div class="fs-art" aria-hidden="true"><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">la.playa</span></div>
 <h2 id="fs-title">nothing playing</h2>
 <p class="sub" id="fs-artist"></p>
 <p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button></p>
@@ -814,24 +841,11 @@ if yt:
     )
 
 
-def counts_line():
-    parts = [f"{TOTAL_N} tracks", f"{SC_N} soundcloud", f"{SUNO_N} suno"]
-    if YT_N:
-        parts.append(f"{YT_N} youtube")
-    return " &middot; ".join(parts)
-
-
-index_desc = (f"player — oz's own music, every play counted. {SC_N} soundcloud tracks and "
-              f"{SUNO_N} published suno tracks"
-              + (f" and {YT_N} youtube tracks" if YT_N else "")
-              + ", with year-end recaps.")
-index_html = head("player — oz's music, counted", index_desc, SITE + "/", OG) + f"""<body>
-<header>
-<h1 class="glitch">player<span class="accent">_</span></h1>
-<p class="sub">oz's own music, every play counted.<br/>
-{counts_line()} &middot; <a href="/recaps/">recaps</a> &middot; <a href="/artists/">artists</a> &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap an artist to visit their page &middot; tap a group to open it &middot; tap a track to play it here</p>
-<input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
-</header>
+index_desc = ("la.playa — oz's music library: soundcloud tracks and published suno tracks, "
+              "with year-end recaps.")
+index_html = head("la.playa", index_desc, SITE + "/", OG) + f"""<body>
+{site_header(with_more=True, wordmark_h1=True)}
+{filter_input()}
 {player_chrome()}
 <main>
 {''.join(sections)}
@@ -855,14 +869,11 @@ files_items = "\n".join(
     track_li(t, t["artist"] if t["source"] == "soundcloud" else "suno", show_artist=True)
     for t in tracks
 )
-files_desc = f"every track in one flat list — {TOTAL_N} tracks, tap one to play it here."
-files_html = head("files — player", files_desc, SITE + "/files/", OG) + f"""<body>
-<header>
-<h1 class="glitch">files<span class="accent">_</span></h1>
-<p class="sub">every track in one list, in library order.<br/>
-{counts_line()} &middot; <span class="cyan">a play counts after 30 seconds of listening</span> &middot; tap a track to play it here</p>
-<input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" />
-</header>
+files_desc = "every track in one flat list — tap one to play it here."
+files_html = head("files — la.playa", files_desc, SITE + "/files/", OG) + f"""<body>
+{site_header(with_more=True)}
+<h1>files<span class="accent">_</span></h1>
+{filter_input()}
 {player_chrome()}
 <main>
 <ul class="tracks">
@@ -886,16 +897,16 @@ for artist, lst in artist_tracks.items():
     d = os.path.join(SRC, "artist", slug)
     os.makedirs(d, exist_ok=True)
     items = "\n".join(track_li(t, artist) for t in lst)
-    desc = f"{artist} — {len(lst)} tracks on player."
+    desc = f"{artist} — {len(lst)} tracks on la.playa."
     page = head(
-        f"{artist} | player",
+        f"{artist} | la.playa",
         desc,
         f"{SITE}/artist/{slug}/",
         OG,
     ) + f"""<body>
+{site_header(with_more=True)}
 <h1>{esc(artist)}</h1>
-<p class="sub">{plural(len(lst))} &middot; tap a track to play it here</p>
-<input id="filter" type="search" placeholder="filter tracks &hellip;" aria-label="filter tracks" />
+{filter_input()}
 {player_chrome()}
 <main>
 <ul class="tracks">
@@ -916,10 +927,10 @@ art_rows = "\n".join(
     f'<li><a href="/artist/{artist_slug[a]}/">{esc(a)}</a> <span class="count">({plural(len(artist_tracks[a]))})</span></li>'
     for a in artist_names
 )
-artists_html = head("artists — player", "every artist in the library, one page each.", SITE + "/artists/", OG) + f"""<body>
-{nav_row()}
+artists_html = head("artists — la.playa", "every artist in the library, one page each.", SITE + "/artists/", OG) + f"""<body>
+{site_header()}
 <h1>artists<span class="accent">_</span></h1>
-<p class="sub">{len(artist_names)} artists, one page each.</p>
+<p class="sub">one page each.</p>
 <ul class="artist-list">
 {art_rows}
 </ul>
@@ -938,10 +949,10 @@ alb_rows = "\n".join(
     f'<li><a href="/album/{album_slug[(a, alb)]}/">{esc(alb)}</a> <span class="artist">{esc(a)}</span> <span class="count">({plural(len(albums[(a, alb)]))})</span></li>'
     for (a, alb) in album_keys
 )
-albums_html = head("albums — player", "every album in the library, one page each.", SITE + "/albums/", OG) + f"""<body>
-{nav_row()}
+albums_html = head("albums — la.playa", "every album in the library, one page each.", SITE + "/albums/", OG) + f"""<body>
+{site_header()}
 <h1>albums<span class="accent">_</span></h1>
-<p class="sub">{len(album_keys)} albums, one page each. tracks with no album tag sit under their artist's Unknown Album.</p>
+<p class="sub">tracks with no album tag sit under their artist's Unknown Album.</p>
 <ul class="album-list">
 {alb_rows}
 </ul>
@@ -960,17 +971,18 @@ for (a, alb) in album_keys:
     items = "\n".join(track_li(t, alb) for t in lst)
     cover = next((t["cover_url"] for t in lst if t.get("cover_url")), None)
     cover_img = f'<img class="album-cover" src="{esc(cover)}" alt="" />' if cover else ""
-    desc = f"{alb} — {a}. {len(lst)} tracks on player."
+    desc = f"{alb} — {a}. {len(lst)} tracks on la.playa."
     page = head(
-        f"{alb} — {a} | player",
+        f"{alb} — {a} | la.playa",
         desc,
         f"{SITE}/album/{slug}/",
         OG,
     ) + f"""<body>
+{site_header(with_more=True)}
 <h1>{esc(alb)}</h1>
-<p class="sub">{esc(a)} &middot; {plural(len(lst))} &middot; tap a track to play it here</p>
+<p class="sub">{esc(a)}</p>
 {cover_img}
-<input id="filter" type="search" placeholder="filter tracks &hellip;" aria-label="filter tracks" />
+{filter_input()}
 {player_chrome()}
 <main>
 <ul class="tracks">
@@ -992,8 +1004,8 @@ print(f"albums: {len(album_keys)} pages + index")
 # (player:tapAction, player:openPlayer) as the player, wired by
 # assets/settings.js — the page has no track list, so it needs its own
 # small script. the section is NOT hidden: this is the page's content.
-settings_html = head("settings — player", "tap behaviour and full-screen player settings.", SITE + "/settings/", OG) + f"""<body>
-{nav_row()}
+settings_html = head("settings — la.playa", "tap behaviour and full-screen player settings.", SITE + "/settings/", OG) + f"""<body>
+{site_header()}
 <h1>settings<span class="accent">_</span></h1>
 <p class="sub">saved on this device — they apply on the library and artist pages.</p>
 {settings_markup()}
@@ -1006,8 +1018,8 @@ with open(os.path.join(SRC, "settings/index.html"), "w") as f:
     f.write(settings_html)
 
 # ---- recaps shell ------------------------------------------------------
-recaps_html = head("recaps — player", "year-end recaps: top tracks, top artists, total plays and minutes.", SITE + "/recaps/", OG) + f"""<body>
-{nav_row()}
+recaps_html = head("recaps — la.playa", "year-end recaps: top tracks, top artists, total plays and minutes.", SITE + "/recaps/", OG) + f"""<body>
+{site_header()}
 <h1>recaps<span class="accent">_</span></h1>
 <p class="sub">every play, counted. pick a year.</p>
 <p>
@@ -1043,8 +1055,8 @@ recent_html = f"""<h2>recently added <span class="count" id="add-recent-count">(
 <ul class="tracks" id="add-recent">
 {recent_items if recent else '<li><span class="sub">nothing added yet — search above and queue a track.</span></li>'}
 </ul>"""
-add_html = head("add — player", "search youtube, soundcloud and suno, queue downloads, grow the library.", SITE + "/add/", OG) + f"""<body>
-{nav_row()}
+add_html = head("add — la.playa", "search youtube, soundcloud and suno, queue downloads, grow the library.", SITE + "/add/", OG) + f"""<body>
+{site_header(with_more=True)}
 <h1>add<span class="accent">_</span></h1>
 <p class="sub">search youtube, soundcloud or suno, tap a result to queue it. the box downloads it in the background, tags it, and it shows up in the library.</p>
 <section id="add" data-service="{esc(ADD_SERVICE_URL)}">
@@ -1071,6 +1083,7 @@ add_html = head("add — player", "search youtube, soundcloud and suno, queue do
 <p class="sub">the queue is the box's own — it keeps downloading even if you close this page.</p>
 </div>
 </section>
+{filter_input()}
 {player_chrome()}
 <main>
 {recent_html}
@@ -1086,6 +1099,37 @@ os.makedirs(os.path.join(SRC, "add"), exist_ok=True)
 with open(os.path.join(SRC, "add/index.html"), "w") as f:
     f.write(add_html)
 print(f"add: page + {len(recent)} recently added")
+
+# ---- playlists page ----------------------------------------------------
+# named playlists live on the server (KV, via /api/player/playlists) —
+# the list itself renders at load from assets/index-player.js, and each
+# playlist expands to its tracks (same registry, same inline play).
+# creation still happens here and from multi-select / track actions
+# (the + button on every row, the chooser). the page carries the shared
+# chrome so tracks play inline and the queue sheet works.
+playlists_html = head("playlists — la.playa", "named playlists, with their tracks.", SITE + "/playlists/", OG) + f"""<body>
+{site_header(with_more=True)}
+<h1>playlists<span class="accent">_</span></h1>
+{filter_input()}
+{player_chrome()}
+<main>
+<section id="playlists">
+<div id="pl-create"><input id="pl-name" type="text" placeholder="new playlist name" maxlength="100" aria-label="new playlist name" /><button id="pl-create-btn" type="button">create</button></div>
+<ul id="playlist-list"></ul>
+<p class="sub" id="pl-empty">no playlists yet — make one, then tap + on any track to add it.</p>
+<noscript><p class="sub">playlists live on the server and need javascript to load.</p></noscript>
+</section>
+</main>
+<footer>
+<p>audio served from audio.casuconsulto.click &middot; library works with no javascript &middot; <a href="/">library</a></p>
+</footer>
+</body>
+</html>
+"""
+os.makedirs(os.path.join(SRC, "playlists"), exist_ok=True)
+with open(os.path.join(SRC, "playlists/index.html"), "w") as f:
+    f.write(playlists_html)
+print("playlists: page")
 
 # ---- track pages -------------------------------------------------------
 for t in tracks:
@@ -1108,12 +1152,12 @@ for t in tracks:
                    if t.get("lyrics") else "")
     desc = f"{t['title']} — {t['artist']}. {dur(t['duration_ms'])}. {src_tag}."
     page = head(
-        f"{t['title']} — {t['artist']} | player",
+        f"{t['title']} — {t['artist']} | la.playa",
         desc,
         f"{SITE}/track/{t['slug']}/",
         OG,
     ) + f"""<body data-track-id="{esc(t['id'])}" data-duration-ms="{t['duration_ms']}">
-{nav_row()}
+{site_header()}
 <h1>{esc(t['title'])}</h1>
 {cover_img}
 <p class="meta"><span class="tag">{esc(src_tag)}</span>{suno_tag} artist <b>{esc(t['artist'])}</b>{album_bit} &middot; duration <b>{dur(t['duration_ms'])}</b> &middot; <a href="{esc(t['permalink_url'])}">{pl_label}</a></p>
@@ -1124,7 +1168,6 @@ for t in tracks:
 </div>
 <p class="meta"><a href="{esc(t['audio_url'])}">download / open the mp3 directly</a></p>
 {lyrics_html}
-<p class="sub" id="play-note">a play counts once you've listened for 30 seconds{" (or heard it through, for tracks under 30 seconds)" if t['duration_ms'] < 30000 else ""} — every second you listen is counted too.</p>
 <div id="nowbar">
 <button id="pp" type="button">play</button>
 <span class="np-title">{esc(t['title'])} — {esc(t['artist'])}</span>

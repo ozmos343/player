@@ -57,6 +57,7 @@
   var tracks = {};
   var order = [];
   function addPlusButton(a, id) {
+    if (!a.parentNode) return; // detached anchor (full-registry preload): no button yet
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'add-btn';
@@ -165,7 +166,19 @@
   var ctxEl = document.getElementById('ctx');
   var toastEl = document.getElementById('toast');
   var filterInput = document.getElementById('filter');
+  var filterWrap = document.getElementById('filter-wrap');
+  var moreFilter = document.getElementById('more-filter');
+  var moreSelect = document.getElementById('more-select');
+  var moreMenu = document.getElementById('more-menu');
+  var navMenu = document.getElementById('nav-menu');
   var chooser = null;
+
+  // close the header menus (<details> drawers stay open after a click
+  // that doesn't navigate, e.g. the queue item or a 3-dot action).
+  function closeMenus() {
+    if (moreMenu) moreMenu.removeAttribute('open');
+    if (navMenu) navMenu.removeAttribute('open');
+  }
 
   // ---- state ---------------------------------------------------------
   var queue = [];      // track ids in play order
@@ -273,7 +286,7 @@
   function updateMediaSession(t) {
     if (!('mediaSession' in navigator) || !t) return;
     try {
-      navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || 'player' });
+      navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || 'la.playa' });
     } catch (e) {}
   }
   function setPlaybackState() {
@@ -285,12 +298,14 @@
 
   // ---- queue / playback ----------------------------------------------
   function rowInContext(li) {
-    // in the current list: not filter-hidden, and (on the index) inside
-    // an open group. paged-out rows (lazy reveal) are still in context —
-    // they are part of the list, just not rendered yet.
+    // in the current list: not filter-hidden, and inside an open
+    // <details> when nested in one (a suno group on the index, a
+    // playlist's track expander on /playlists/). paged-out rows (lazy
+    // reveal) are still in context — they are part of the list, just
+    // not rendered yet.
     if (!li || li.style.display === 'none') return false;
-    var g = li.closest('details.group');
-    if (g) return !!g.open;
+    var d = li.closest('details');
+    if (d) return !!d.open;
     return true; // flat list (artist page)
   }
   function visibleIds() {
@@ -538,11 +553,11 @@
         fsArtImg.removeAttribute('src');
         if (fsArtTitle) {
           fsArtTitle.hidden = false;
-          fsArtTitle.textContent = t ? t.title : 'player_';
+          fsArtTitle.textContent = t ? t.title : 'la.playa';
         }
       }
     } else if (fsArtTitle) {
-      fsArtTitle.textContent = t ? t.title : 'player_';
+      fsArtTitle.textContent = t ? t.title : 'la.playa';
     }
     if (fsTotal) fsTotal.textContent = t ? fmt(t.durationMs / 1000) : '0:00';
     if (fsElapsed) fsElapsed.textContent = fmt(audio.currentTime || 0);
@@ -622,7 +637,7 @@
     if (!t) return;
     var txt = shareText(t);
     if (navigator.share) {
-      navigator.share({ title: 'player — remix on Suno', text: txt }).catch(function () { /* dismissed */ });
+      navigator.share({ title: 'la.playa — remix on Suno', text: txt }).catch(function () { /* dismissed */ });
     } else if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(txt).then(
         function () { showToast('copied — paste it to tacitus'); },
@@ -650,9 +665,79 @@
   function api(path, opts) {
     return fetch(path, opts).then(function (r) { return r.json(); });
   }
+  // ---- full registry (playlists page) ----------------------------------
+  // /playlists/ has no track list at load, so the registry is empty and
+  // playPlaylist would find nothing. fetch /data.json once and register
+  // every track on detached anchors (addPlusButton skips anchors with
+  // no parent); rows rendered later re-point the entry at the real link.
+  var fullRegistryPromise = null;
+  function ensureFullRegistry() {
+    if (fullRegistryPromise) return fullRegistryPromise;
+    fullRegistryPromise = fetch('/data.json').then(function (r) { return r.json(); }).then(function (list) {
+      (Array.isArray(list) ? list : []).forEach(function (t) {
+        if (!t || !t.id || !t.audio_url) return;
+        var a = document.createElement('a');
+        a.className = 't';
+        a.setAttribute('data-id', t.id);
+        a.setAttribute('data-url', t.audio_url);
+        a.setAttribute('data-dur', String(t.duration_ms || 0));
+        a.setAttribute('data-artist', t.artist || '');
+        a.setAttribute('data-source', t.source || '');
+        a.setAttribute('href', '/track/' + (t.slug || '') + '/');
+        if (t.suno_clip_id) a.setAttribute('data-suno-clip', t.suno_clip_id);
+        else if (t.source === 'suno') a.setAttribute('data-suno-clip', t.id.slice(5));
+        if (t.album) a.setAttribute('data-album', t.album);
+        if (t.cover_url) a.setAttribute('data-cover', t.cover_url);
+        var titleEl = document.createElement('span');
+        titleEl.className = 't-title';
+        titleEl.textContent = t.title || '';
+        a.appendChild(titleEl);
+        registerRow(a);
+      });
+    }).catch(function () { /* registry stays partial; lists still render */ });
+    return fullRegistryPromise;
+  }
+  // one track row, as the static pages render it — same classes and
+  // data attributes, so the delegated list wiring and the registry
+  // treat it exactly like a build-time row.
+  function playlistTrackRow(t) {
+    var li = document.createElement('li');
+    li.setAttribute('data-title', ((t.title || '') + ' ' + (t.artist || '')).toLowerCase());
+    var a = document.createElement('a');
+    a.className = 't has-artist';
+    a.href = t.href;
+    a.setAttribute('data-id', t.id);
+    a.setAttribute('data-url', t.audioUrl);
+    a.setAttribute('data-dur', String(t.durationMs || 0));
+    a.setAttribute('data-artist', t.artist || '');
+    a.setAttribute('data-source', t.source || '');
+    if (t.sunoClip) a.setAttribute('data-suno-clip', t.sunoClip);
+    if (t.album) a.setAttribute('data-album', t.album);
+    if (t.cover) a.setAttribute('data-cover', t.cover);
+    var title = document.createElement('span');
+    title.className = 't-title';
+    title.textContent = t.title;
+    var art = document.createElement('span');
+    art.className = 't-artist';
+    art.textContent = t.artist;
+    var src = document.createElement('span');
+    src.className = 'src';
+    src.textContent = t.source;
+    var durSpan = document.createElement('span');
+    durSpan.className = 'dur';
+    durSpan.textContent = '[' + fmt(t.durationMs / 1000) + ']';
+    a.appendChild(title);
+    a.appendChild(art);
+    a.appendChild(src);
+    a.appendChild(durSpan);
+    li.appendChild(a);
+    return li;
+  }
   function renderPlaylists() {
     if (!plSec || !plList) return;
     plSec.hidden = false;
+    // the track expanders need the registry; the names render either way.
+    ensureFullRegistry().then(function () {
     api('/api/player/playlists').then(function (d) {
       var lists = (d && d.playlists) || [];
       plList.innerHTML = '';
@@ -691,9 +776,43 @@
         li.appendChild(name);
         li.appendChild(playBtn);
         li.appendChild(delBtn);
+        // the playlist's tracks, behind an expander — loaded once, on
+        // first open, from the playlist detail + the full registry.
+        var det = document.createElement('details');
+        det.className = 'pl-tracks';
+        var sum = document.createElement('summary');
+        sum.textContent = 'tracks (' + p.track_count + ')';
+        det.appendChild(sum);
+        var tul = document.createElement('ul');
+        tul.className = 'tracks';
+        det.appendChild(tul);
+        li.appendChild(det);
+        var loaded = false;
+        det.addEventListener('toggle', function () {
+          if (!det.open || loaded) return;
+          loaded = true;
+          api('/api/player/playlist?id=' + encodeURIComponent(p.id)).then(function (d2) {
+            var ids = (d2 && d2.playlist && d2.playlist.tracks) || [];
+            if (!ids.length) {
+              tul.innerHTML = '<li><span class="sub">empty playlist.</span></li>';
+              return;
+            }
+            ids.forEach(function (tid) {
+              var t = tracks[tid];
+              if (!t) return;
+              tul.appendChild(playlistTrackRow(t));
+            });
+            window.__playerRegisterRows(tul);
+            wireTrackList(tul);
+            applyPaging(tul);
+          }).catch(function () {
+            tul.innerHTML = '<li><span class="sub">couldn\u2019t load these tracks.</span></li>';
+          });
+        });
         plList.appendChild(li);
       });
     }).catch(function () { /* playlists are optional; the library still works */ });
+    });
   }
   function playPlaylist(id) {
     api('/api/player/playlist?id=' + encodeURIComponent(id)).then(function (d) {
@@ -1008,7 +1127,12 @@
   if (filterInput) filterInput.addEventListener('input', applyFilter);
 
   // ---- wire up the list (delegated: one listener per list, not per row) -----
-  document.querySelectorAll('ul.tracks').forEach(function (ul) {
+  // a named function, not just a forEach: rows rendered after load
+  // (playlist track expanders) get the same wiring by calling
+  // wireTrackList on their ul.
+  function wireTrackList(ul) {
+    if (ul.dataset.wired) return;
+    ul.dataset.wired = '1';
     var lp = { timer: null, id: null, x: 0, y: 0, sx: 0, sy: 0 };
     function cancelLp() {
       if (lp.timer) { clearTimeout(lp.timer); lp.timer = null; }
@@ -1061,7 +1185,8 @@
       if (!a) return;
       openCtx(a.getAttribute('data-id'), ev.clientX, ev.clientY);
     });
-  });
+  }
+  document.querySelectorAll('ul.tracks').forEach(wireTrackList);
 
   // (+ button on each row lives in registerRow above, so rows added
   // after load get one too.)
@@ -1177,6 +1302,7 @@
     // on other pages the href takes you to /#queue and the hash check
     // below opens the sheet on load.
     ev.preventDefault();
+    closeMenus();
     openSheet();
   });
   if (fsClose) fsClose.addEventListener('click', closeFS);
@@ -1205,6 +1331,31 @@
   if (selToggle) selToggle.addEventListener('click', function () {
     if (selecting) exitSelect();
     else enterSelect();
+  });
+  // 3-dot menu: filter reveals the (hidden) filter input and focuses
+  // it; tapping filter again hides it and clears the query. select all
+  // enters multi-select mode with every visible track selected.
+  // (select-all is the menu path; the long-press / right-click menu's
+  // "select" still enters multi-select with one track, as before.)
+  if (moreFilter) moreFilter.addEventListener('click', function () {
+    closeMenus();
+    if (!filterWrap || !filterInput) return;
+    if (filterWrap.hidden) {
+      filterWrap.hidden = false;
+      filterInput.focus();
+    } else {
+      filterWrap.hidden = true;
+      filterInput.value = '';
+      applyFilter();
+    }
+  });
+  if (moreSelect) moreSelect.addEventListener('click', function () {
+    closeMenus();
+    if (!selecting) enterSelect();
+    visibleIds().forEach(function (id) {
+      if (!selected[id]) toggleSelect(id);
+    });
+    updateSelbar();
   });
   if (selPlay) selPlay.addEventListener('click', function () {
     var ids = orderedSelection();
