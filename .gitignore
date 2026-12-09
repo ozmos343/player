@@ -2,3 +2,6 @@
 __pycache__/
 .vercel
 .env*
+added.json
+.add-last-hash
+.add-rebuild.log
