@@ -597,12 +597,15 @@ with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
     f.write("module.exports = " + json.dumps(meta) + ";\n")
 
 # ---- css ---------------------------------------------------------------
-CSS = """:root{--bg:#050505;--pane:#0b0b0a;--pane2:#0e0e0c;--row:#111010;--line:#26261f;--line-strong:#333330;--dim:#565551;--text:#eceade;--muted:#a3a294;--green:#00ff66;--amber:#e8a020;--pink:#ff00c8;--cyan:#00e5d0;--red:#ff2a00;--tint:#131a13;--tint2:#0d2b18;--on-green:#04140a;--on-cyan:#04140a;--on-pink:#04140a;--mono:'GohuFont','Symbols Nerd Font Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+CSS = """:root{--bg:#050505;--pane:#0b0b0a;--pane2:#0e0e0c;--row:#111010;--line:#26261f;--line-strong:#333330;--dim:#565551;--text:#eceade;--muted:#a3a294;--green:#00ff66;--amber:#e8a020;--pink:#ff00c8;--cyan:#00e5d0;--red:#ff2a00;--tint:#131a13;--tint2:#0d2b18;--on-green:#04140a;--on-cyan:#04140a;--on-pink:#04140a;--mono:'Hack','Symbols Nerd Font Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 /* theme vars: the base :root above holds the hub defaults (the global
-   default). :root[data-theme] rules in assets/themes.css override them
-   per theme; :root[data-font] rules in assets/fonts.css swap --mono.
-   the .fs-art border below stays hardcoded — the player-art-border
-   branch owns that line. */
+   default, hub's preferred font hack). :root[data-theme] rules in
+   assets/themes.css override the colors per theme and per palette;
+   :root[data-font] rules in assets/fonts.css swap --mono. the
+   reskin layer lives in assets/themes-language.css (linked after
+   themes.css): hub/bbs/terminal restate the chrome there, playa is
+   this base. the .fs-art border below stays hardcoded — the
+   player-art-border branch owns that line. */
 *{box-sizing:border-box}
 /* bottom padding must clear the fixed now-playing bar, which runs to
    three rows tall on narrow screens (~168px: buttons, wrapped queue
@@ -1053,6 +1056,7 @@ def head(title, desc, url, og_img):
 <link rel="stylesheet" href="/assets/style.css" />
 <link rel="stylesheet" href="/assets/fonts.css" />
 <link rel="stylesheet" href="/assets/themes.css" />
+<link rel="stylesheet" href="/assets/themes-language.css" />
 {APPLY_SCRIPT}
 <link rel="icon" href="/apple-touch-icon.png" />
 </head>
