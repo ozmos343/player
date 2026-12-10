@@ -7,9 +7,10 @@
 // READS them from localstorage. there is no up-next section on browsing
 // pages and no queue list in the full-screen player: the queue lives
 // in a bottom sheet (#qsheet) that is hidden unless engaged — tap the
-// now-bar / its chevron, the nav queue item, or the queue button in
-// the full-screen player. the sheet shows the FULL queue — played
-// tracks stay visible above the current one, clickable to jump back.
+// nav queue item, or the queue button in the full-screen player. the
+// sheet shows the FULL queue — played tracks stay visible above the
+// current one, clickable to jump back. tapping the mini player opens
+// the full-screen player; there is no queue button on the mini player.
 // the <audio> element is the streaming engine (progressive playback,
 // seeking works, fine on ios safari); js owns the controls and the
 // tracking. tapping a track row plays it here instead of opening its
