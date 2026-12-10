@@ -6,6 +6,21 @@
    regenerate, don't hand-edit. */
 
 @font-face {
+  font-family: 'Hack Nerd Font Mono';
+  src: url(/assets/fonts/hack-regular.woff2) format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Hack Nerd Font Mono';
+  src: url(/assets/fonts/hack-bold.woff2) format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
   font-family: 'GohuFont';
   src: url(/assets/fonts/gohufont-regular-14px-square.woff2) format('woff2');
   font-weight: 400;
@@ -62,21 +77,6 @@
 @font-face {
   font-family: 'FantasqueSansM Nerd Font Mono';
   src: url(/assets/fonts/fantasquesansm-bold.woff2) format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Hack Nerd Font Mono';
-  src: url(/assets/fonts/hack-regular.woff2) format('woff2');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Hack Nerd Font Mono';
-  src: url(/assets/fonts/hack-bold.woff2) format('woff2');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -257,6 +257,11 @@
   font-display: swap;
 }
 
+:root[data-font="hack"] {
+  --mono: 'Hack Nerd Font Mono', 'Symbols Nerd Font Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
 :root[data-font="gohu"] {
   --mono: 'GohuFont', 'Symbols Nerd Font Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -284,11 +289,6 @@
 
 :root[data-font="fantasquesansm"] {
   --mono: 'FantasqueSansM Nerd Font Mono', 'Symbols Nerd Font Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-}
-
-:root[data-font="hack"] {
-  --mono: 'Hack Nerd Font Mono', 'Symbols Nerd Font Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -354,11 +354,6 @@
 
 :root[data-font="terminess"] {
   --mono: 'Terminess Nerd Font Mono', 'Symbols Nerd Font Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-}
-
-:root[data-font="symbols"] {
-  --mono: 'Symbols Nerd Font Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 

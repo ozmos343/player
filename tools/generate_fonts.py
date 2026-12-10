@@ -15,13 +15,15 @@ import json, os
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-# display order mirrors hardchats: default first, then the rest,
-# symbols + system mono last.
-FONTS = ["gohu", "3270", "bigblueterm", "daddytimemono", "departuremono",
-         "fantasquesansm", "hack", "heavydata", "hurmit", "iosevkatermslab",
-         "lekton", "monofur", "monoid", "mononoki", "mplus", "opendyslexic",
-         "profont", "proggyclean", "shuretechmono", "terminess", "symbols",
-         "system"]
+# display order: the default theme's preferred font first, then the
+# rest. symbols is NOT selectable (fallback-only, never in the
+# picker) but keeps its @font-face below — the stacks reference it,
+# so the face must exist for nerd glyphs to render.
+FONTS = ["hack", "gohu", "3270", "bigblueterm", "daddytimemono",
+         "departuremono", "fantasquesansm", "heavydata", "hurmit",
+         "iosevkatermslab", "lekton", "monofur", "monoid", "mononoki",
+         "mplus", "opendyslexic", "profont", "proggyclean",
+         "shuretechmono", "terminess", "system"]
 
 SYSTEM_STACK = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace'
 SANS_STACK = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
@@ -38,7 +40,7 @@ lines.append("   font in the stack, so nerd glyphs render in any of them.")
 lines.append("   regenerate, don't hand-edit. */")
 lines.append("")
 
-for slug in FONTS:
+for slug in FONTS + ["symbols"]:
     if slug == "system":
         continue
     entry = manifest.get(slug)
@@ -73,10 +75,7 @@ for slug in FONTS:
     if not entry:
         continue
     fam = entry["family"]
-    if slug == "symbols":
-        stack = f"'{fam}', {SYSTEM_STACK}"
-    else:
-        stack = f"'{fam}', '{SYMBOLS}', {SYSTEM_STACK}"
+    stack = f"'{fam}', '{SYMBOLS}', {SYSTEM_STACK}"
     lines.append(f':root[data-font="{slug}"] {{')
     lines.append(f"  --mono: {stack};")
     lines.append(f"  --sans: {SANS_STACK};")
