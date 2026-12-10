@@ -182,6 +182,54 @@
       document.body.removeChild(ta);
     }
   });
+  // delete, for downloaded tracks only: the button is baked into the
+  // page by build.py only when the track came from /add. it stays
+  // hidden unless this browser holds a live /add passcode session —
+  // the same GET /api/queue probe the shell uses — so visitors never
+  // see it. same call as /add's delete button: native confirm showing
+  // the title, then POST /api/delete with the session cookie. on
+  // success the button reads "deleted" and disables; the track is
+  // gone from the built library on the next rebuild. on failure the
+  // button flips to the service error, verbatim, for two seconds.
+  var delBtn = document.getElementById('jp-delete');
+  var delService = (window.__addService || '').replace(/\/+$/, '');
+  var delTitle = (document.querySelector('h1') || {}).textContent || trackId;
+  if (delBtn && !delService) delBtn.remove();
+  if (delBtn && delService) {
+    fetch(delService + '/api/queue', { credentials: 'include' })
+      .then(function (r) {
+        if (!r.ok) { delBtn.remove(); return; }
+        delBtn.addEventListener('click', function () {
+          if (!window.confirm('delete "' + delTitle + '" from the library? the mp3 and cover are removed from the disk.')) return;
+          delBtn.disabled = true;
+          delBtn.textContent = 'deleting…';
+          fetch(delService + '/api/delete', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: trackId }),
+          }).then(function (r2) {
+            return r2.json().then(function (d) { return { status: r2.status, body: d }; });
+          }).then(function (res) {
+            var d = res.body || {};
+            if (d.error) {
+              delBtn.disabled = false;
+              delBtn.textContent = d.error;
+              setTimeout(function () {
+                if (res.status === 401) { delBtn.remove(); return; }
+                delBtn.textContent = 'delete';
+              }, 2000);
+              return;
+            }
+            delBtn.textContent = 'deleted';
+          }).catch(function () {
+            delBtn.disabled = false;
+            delBtn.textContent = 'delete';
+          });
+        });
+      })
+      .catch(function () { delBtn.remove(); });
+  }
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) postListen(true);
   });

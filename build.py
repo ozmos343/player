@@ -442,8 +442,8 @@ ul.tracks li a.t:hover{color:#00ff66}
 .jp-play:hover{background:#00e5d0}
 .jp-time{color:#9aa79f;white-space:nowrap}
 .jp-seek{width:100%;max-width:640px;accent-color:#00ff66;height:36px;margin:8px 0 0;cursor:pointer}
-#jp-copy,#pl-share-copy{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:44px}
-#jp-copy:hover,#pl-share-copy:hover{border-color:#00ff66;color:#00ff66}
+#jp-copy,#jp-delete,#pl-share-copy{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:44px}
+#jp-copy:hover,#jp-delete:hover,#pl-share-copy:hover{border-color:#00ff66;color:#00ff66}
 .meta{color:#9aa79f}
 .meta b{color:#d8ffe9}
 .tag{display:inline-block;border:1px solid #ff00c8;color:#ff00c8;padding:1px 8px;font-size:12px;margin-right:8px}
@@ -757,6 +757,13 @@ def track_li(t, search_extra, show_artist=False):
     src = t["source"]
     clip = t.get("suno_clip_id") or (t["id"][5:] if t["source"] == "suno" else "")
     suno_attr = f' data-suno-clip="{esc(clip)}"' if clip else ""
+    # data-added marks a downloaded track (from /add): only those live in
+    # the service library, so only those are deletable from the library
+    # ui — seed tracks are never in library.json and the service would
+    # 404 them anyway. the marker is the build-time "added" flag, not
+    # the source: soundcloud/suno downloads share their source with
+    # seed tracks, so source alone cannot tell them apart.
+    added_attr = ' data-added="1"' if t.get("added") else ""
     album_attr = f' data-album="{esc(t.get("album") or "")}"' if t.get("album") else ""
     cover_attr = f' data-cover="{esc(t["cover_url"])}"' if t.get("cover_url") else ""
     on_suno = '<span class="on-suno" title="also on suno">on suno</span>' if t.get("suno_clip_id") else ""
@@ -766,7 +773,7 @@ def track_li(t, search_extra, show_artist=False):
         f'<li data-title="{esc(t["title"].lower())} {esc(search_extra.lower())}">'
         f'<a class="{cls}" href="/track/{t["slug"]}/" data-id="{esc(t["id"])}" '
         f'data-url="{esc(t["audio_url"])}" data-dur="{t["duration_ms"]}" data-artist="{esc(t["artist"])}" '
-        f'data-source="{src}"{suno_attr}{album_attr}{cover_attr}>'
+        f'data-source="{src}"{suno_attr}{added_attr}{album_attr}{cover_attr}>'
         f'<span class="t-title">{esc(t["title"])}</span>{artist}'
         f'<span class="src">{src}</span>{on_suno}'
         f'<span class="dur">[{dur(t["duration_ms"])}]</span></a></li>'
@@ -938,6 +945,7 @@ def player_chrome():
 <button id="sel-playlist" type="button">add to playlist</button>
 <button id="sel-cancel" type="button">cancel</button>
 </div>
+<script>window.__addService = {json.dumps(ADD_SERVICE_URL)};</script>
 <script defer src="/assets/index-player.js"></script>
 <script defer src="/assets/add.js"></script>
 <script defer src="/assets/settings.js"></script>
@@ -1322,6 +1330,11 @@ for t in tracks:
     # player controls so it never blocks playback.
     lyrics_html = (f'<section class="lyrics"><h2>lyrics</h2><pre>{esc(t["lyrics"])}</pre></section>'
                    if t.get("lyrics") else "")
+    # delete button only for downloaded tracks: only those live in the
+    # service library, so only those are deletable (see data-added in
+    # track_li). player.js hides it again unless this browser holds a
+    # live /add passcode session — visitors never see it.
+    del_btn = ' &middot; <button id="jp-delete" type="button">delete</button>' if t.get("added") else ""
     desc = f"{t['title']} — {t['artist']}. {dur(t['duration_ms'])}. {src_tag}."
     page = head(
         f"{t['title']} — {t['artist']} | la.playa",
@@ -1338,7 +1351,7 @@ for t in tracks:
 <div class="jp-row"><button id="jp-play" type="button">play</button><span class="jp-time"><span id="jp-elapsed">0:00</span> / <span id="jp-total">{dur(t['duration_ms'])}</span></span></div>
 <input id="jp-seek" type="range" min="0" max="{t['duration_ms'] // 1000}" step="1" value="0" aria-label="seek" />
 </div>
-<p class="meta"><button id="jp-copy" type="button">copy link</button> &middot; <a href="{esc(t['audio_url'])}">download / open the mp3 directly</a></p>
+<p class="meta"><button id="jp-copy" type="button">copy link</button> &middot; <a href="{esc(t['audio_url'])}">download / open the mp3 directly</a>{del_btn}</p>
 {lyrics_html}
 <div id="nowbar">
 <button id="pp" type="button">play</button>
@@ -1346,6 +1359,7 @@ for t in tracks:
 <span>{prev_link}</span>
 <span>{next_link}</span>
 </div>
+<script>window.__addService = {json.dumps(ADD_SERVICE_URL)};</script>
 <script src="/assets/player.js"></script>
 </body>
 </html>
