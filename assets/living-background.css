@@ -151,6 +151,13 @@ body.vhs-flash .wrap{ animation:vhsjump .34s steps(2,end) both; }
 body.bg-off .scanlines, body.bg-off .tracking, body.bg-off .pulse{ display:none; }
 body.bg-off #pockets, body.bg-off #fx{ display:none; }
 body.bg-off #matrixLayer, body.bg-off #scanSweep, body.bg-off #vhsStatic{ display:none; }
+/* player adaptation (Dec 10, 2026 — browser check caught it): unlike
+   the hub, where OFF freezes the field and the texture stays because
+   the glyph field IS the hub's base texture, the player's base hub
+   texture is its static halftone dots + scanlines — so OFF hides the
+   glyph canvas entirely. without this, OFF left a frozen glyph field
+   on screen, which is not off. */
+body.bg-off #glyphField{ display:none; }
 body.bg-off .edge-noise{ animation:none; opacity:.10; }
 @media (prefers-reduced-motion: reduce){
   .banded::before, .banded::after{ animation:none; opacity:0; }
