@@ -15,15 +15,18 @@
 //   (player:now:oz). ?session=<sid> -> that fingerprint's state.
 //   response shape, both ways:
 //     { ok, track: { track_id, title, artist, source, cover_url,
-//       listen_url } | null,
+//       listen_url, short_url } | null,
 //       is_playing, started_at, position, duration, last_seen, stale }
 //   cover_url is the track's cover art (null when the track has none
 //   — seed suno tracks have no art; the reader decides how to render
 //   that, not this endpoint). listen_url is the track's share url,
-//   /listen/<id>/, so a reader can link the track. both are stored
-//   with the state: listen_url is derived server-side from the track
-//   id; cover_url comes from _meta when the build provides it, else
-//   from a client-sent value validated as an https url.
+//   /listen/<id>/, so a reader can link the track; short_url is the
+//   compact /listen/<uuid>/ form next to it (listen_url is unchanged
+//   — the bouncer's :np.link reads it). both are stored with the
+//   state: listen_url is derived server-side from the track id;
+//   short_url from _meta's short_id; cover_url comes from _meta when
+//   the build provides it, else from a client-sent value validated as
+//   an https url.
 //   staleness: no heartbeat for ~90s means not playing — the last
 //   track is kept with is_playing:false and stale:true, so a reader
 //   can tell a pause from a dead tab. nothing ever stored -> track
@@ -75,6 +78,13 @@ async function handleGet(req, res) {
   if (!state || typeof state.track_id !== 'string') return lib.sendJson(res, 200, emptyState());
   const lastSeen = Date.parse(state.last_seen || '');
   const stale = !Number.isFinite(lastSeen) || (Date.now() - lastSeen) > lib.NOW_STALE_MS;
+  // short_url is the compact /listen/<uuid>/ form, next to the
+  // semantic listen_url — additive, listen_url is unchanged (the
+  // bouncer's :np.link reads it). derived from _meta at read time so
+  // an old stored state still resolves; stored states also carry it
+  // (see handlePost).
+  const meta = META[state.track_id] || {};
+  const shortId = meta.short_id || null;
   return lib.sendJson(res, 200, {
     ok: true,
     track: {
@@ -84,6 +94,7 @@ async function handleGet(req, res) {
       source: state.source || '',
       cover_url: state.cover_url || null,
       listen_url: state.listen_url || ('/listen/' + state.track_id + '/'),
+      short_url: state.short_url || (shortId ? ('/listen/' + shortId + '/') : null),
     },
     is_playing: stale ? false : !!state.is_playing,
     started_at: state.started_at || null,
@@ -143,6 +154,7 @@ async function handlePost(req, res) {
     source: meta.source,
     cover_url: null,
     listen_url: '/listen/' + trackId + '/',
+    short_url: (typeof meta.short_id === 'string' && meta.short_id !== '') ? ('/listen/' + meta.short_id + '/') : null,
     is_playing: body.is_playing === true,
     started_at: startedAt,
     position: clampNum(body.position, 0),

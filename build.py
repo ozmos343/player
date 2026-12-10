@@ -30,6 +30,7 @@ import sys
 import unicodedata
 import urllib.parse
 import urllib.request
+import uuid
 from collections import OrderedDict
 
 HOME = os.path.expanduser("~")
@@ -468,6 +469,29 @@ print(f"suno match: {len(_sc_match)}/{len(sc_seed)} soundcloud tracks matched a 
       f"({len(_sc_match)} all upload/upload; { _sc_amb} ambiguous skipped) "
       f"— db {SUNO_DB} has {_db_n} songs ({_db_up} uploads), newest {_db_max}")
 
+# ---- short ids: opaque, uuid-shaped, deterministic -------------------
+# every track gets a short id (uuid-shaped, 8-4-4-4-12 lowercase hex)
+# in addition to its semantic id (sc:/suno:/yt:/yin:). it is derived
+# with uuid v5 (sha-1) from the semantic id under a fixed la.playa
+# namespace, so the same track always gets the same short id across
+# rebuilds — a random id per build would rot every shared short link,
+# and a committed mapping file would be one more thing to keep in sync
+# with the library. stable because semantic ids never change (they
+# are the source ids). collision-checked below: 1,460 tracks, 122 bits
+# of entropy — a collision would mean the hash is broken.
+SHORT_ID_NS = uuid.UUID("b22c032a-21a6-48cd-9257-fe92588a9237")
+
+
+def short_id_for(track_id):
+    return str(uuid.uuid5(SHORT_ID_NS, track_id))
+
+
+for t in tracks:
+    t["short_id"] = short_id_for(t["id"])
+_shorts = [t["short_id"] for t in tracks]
+assert len(set(_shorts)) == len(_shorts), "short id collision"
+assert not (set(_shorts) & {t["id"] for t in tracks}), "short id collides with a semantic id"
+
 with open(os.path.join(SRC, "data.json"), "w") as f:
     json.dump(tracks, f, indent=1)
     f.write("\n")
@@ -478,12 +502,14 @@ with open(os.path.join(SRC, "api/player/_ids.js"), "w") as f:
     f.write(f"// known track ids (generated from the combined index: {SC_N} soundcloud + {SUNO_N} suno + {YT_N} youtube + {YIN_N} yung-innanet).\n")
     f.write("module.exports = new Set(" + json.dumps(ids) + ");\n")
 
-# _meta.js — id -> { title, artist, source, cover_url } for the play/stats
-# api. cover_url rides along for the now-playing endpoint (the /np
-# bouncer command needs the art with the track); null when the track
-# has no cover (seed suno tracks) — the reader decides how to render
-# that, never the endpoint.
-meta = {t["id"]: {"title": t["title"], "artist": t["artist"], "source": t["source"], "cover_url": t.get("cover_url")} for t in tracks}
+# _meta.js — id -> { title, artist, source, cover_url, short_id } for the
+# play/stats api. cover_url rides along for the now-playing endpoint
+# (the /np bouncer command needs the art with the track); null when the
+# track has no cover (seed suno tracks) — the reader decides how to
+# render that, never the endpoint. short_id rides along so the
+# now-playing endpoint can serve the compact /listen/<uuid>/ url
+# (short_url) next to the semantic listen_url.
+meta = {t["id"]: {"title": t["title"], "artist": t["artist"], "source": t["source"], "cover_url": t.get("cover_url"), "short_id": t["short_id"]} for t in tracks}
 with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
     f.write("// track metadata for the play api (generated from the combined index).\n")
     f.write("module.exports = " + json.dumps(meta) + ";\n")
@@ -869,6 +895,11 @@ def track_li(t, search_extra, show_artist=False):
     # the source: soundcloud/suno downloads share their source with
     # seed tracks, so source alone cannot tell them apart.
     added_attr = ' data-added="1"' if t.get("added") else ""
+    # data-short carries the opaque short id (uuid v5 of the semantic
+    # id): the registry needs it to copy the compact /listen/<uuid>/
+    # link, and the short id must travel with the row, not be re-derived
+    # client-side (the client has no uuid v5).
+    short_attr = f' data-short="{esc(t["short_id"])}"' if t.get("short_id") else ""
     album_attr = f' data-album="{esc(t.get("album") or "")}"' if t.get("album") else ""
     cover_attr = f' data-cover="{esc(t["cover_url"])}"' if t.get("cover_url") else ""
     on_suno = '<span class="on-suno" title="also on suno">on suno</span>' if t.get("suno_clip_id") else ""
@@ -878,7 +909,7 @@ def track_li(t, search_extra, show_artist=False):
         f'<li data-title="{esc(t["title"].lower())} {esc(search_extra.lower())}">'
         f'<a class="{cls}" href="/track/{t["slug"]}/" data-id="{esc(t["id"])}" '
         f'data-url="{esc(t["audio_url"])}" data-dur="{t["duration_ms"]}" data-artist="{esc(t["artist"])}" '
-        f'data-source="{src}"{suno_attr}{added_attr}{album_attr}{cover_attr}>'
+        f'data-source="{src}"{suno_attr}{added_attr}{short_attr}{album_attr}{cover_attr}>'
         f'<span class="t-title">{esc(t["title"])}</span>{artist}'
         f'<span class="src">{src}</span>{on_suno}'
         f'<span class="dur">[{dur(t["duration_ms"])}]</span></a></li>'
@@ -1529,8 +1560,23 @@ for t in tracks:
 # registry, so the shell works the same as on any other page. the
 # og image is the track cover when it has one, so a shared link
 # unfurls with the song's art.
-for t in tracks:
-    d = os.path.join(SRC, "listen", t["id"])
+# every track ALSO gets an opaque short page at /listen/<short-id>/ —
+# a uuid-shaped id derived deterministically from the semantic id
+# (short_id_for, above), so the short link never rots across rebuilds.
+# the short page is the same page with its own og url; it still sets
+# window.__listenId to the semantic id, so the client loads the track
+# with no extra code — queue 1/1, no autoplay, media session,
+# back-to-library, and the no-js fallback are all identical by
+# construction. mechanism, chosen over a redirect page: a redirect
+# would give the no-js reader a hop instead of the track, and over an
+# api resolve: the page is static, so there is nothing to resolve at
+# runtime — the deploy already serves per-track dirs. cost is one
+# extra small page per track (2,920 listen pages total). the semantic
+# url stays the default copy target; the short link is the compact
+# alternative (copy short link in the row menu + both buttons on the
+# listen page).
+def write_listen_page(t, dirname, og_url):
+    d = os.path.join(SRC, "listen", dirname)
     os.makedirs(d, exist_ok=True)
     src_tag = {"soundcloud": "soundcloud", "youtube": "youtube", "yung-innanet": "yung innanet"}.get(t["source"]) or (
         f"suno / {t['suno_group']}" if t.get("suno_group") else ("suno / added" if t.get("added") else "suno"))
@@ -1539,7 +1585,7 @@ for t in tracks:
     page = head(
         f"{t['title']} — {t['artist']} | la.playa",
         desc,
-        f"{SITE}/listen/{t['id']}/",
+        og_url,
         t.get("cover_url") or OG,
     ) + f"""<body>
 {site_header()}
@@ -1553,7 +1599,7 @@ for t in tracks:
 {track_li(t, "", show_artist=True)}
 </ul>
 <p><audio controls preload="metadata" src="{esc(t['audio_url'])}"></audio></p>
-<p class="meta"><a href="/">back to the library</a></p>
+<p class="meta"><button id="listen-copy" type="button">copy link</button> &middot; <button id="listen-short-copy" type="button">copy short link</button> &middot; <a href="/">back to the library</a></p>
 </main>
 <script>window.__listenId = {json.dumps(t["id"])};</script>
 {player_chrome()}
@@ -1562,7 +1608,12 @@ for t in tracks:
 """
     with open(os.path.join(d, "index.html"), "w") as f:
         f.write(page)
-print(f"listen: {len(tracks)} share pages")
+
+
+for t in tracks:
+    write_listen_page(t, t["id"], f"{SITE}/listen/{t['id']}/")
+    write_listen_page(t, t["short_id"], f"{SITE}/listen/{t['short_id']}/")
+print(f"listen: {len(tracks)} share pages x 2 forms ({2 * len(tracks)} pages)")
 
 # ---- prune stale generated pages --------------------------------------
 # a deleted library entry leaves its generated page behind: build.py
@@ -1594,7 +1645,9 @@ def prune_generated(subdir, live_slugs):
 
 pruned = []
 pruned += prune_generated("track", {t["slug"] for t in tracks})
-pruned += prune_generated("listen", {t["id"] for t in tracks})
+# listen pages live under two names per track (semantic id + short id),
+# so the live set is the union — a deleted track loses both pages.
+pruned += prune_generated("listen", {t["id"] for t in tracks} | {t["short_id"] for t in tracks})
 pruned += prune_generated("artist", set(artist_slug.values()))
 pruned += prune_generated("album", set(album_slug.values()))
 if pruned:
