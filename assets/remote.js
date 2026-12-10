@@ -166,10 +166,14 @@
 
   function init() {
     var input = $('remote-passcode');
-    var loginBtn = $('remote-login-btn');
+    var loginForm = $('remote-auth-form');
     var msg = $('remote-auth-msg');
-    if (loginBtn && input) {
-      loginBtn.addEventListener('click', function () {
+    // real <form> now (named password field + username field, so
+    // bitwarden sees a complete login form). submit runs the auth
+    // fetch; the form never posts natively.
+    if (loginForm && input) {
+      loginForm.addEventListener('submit', function (ev) {
+        ev.preventDefault();
         var passcode = (input.value || '').trim();
         if (!passcode) return;
         if (msg) msg.textContent = 'checking\u2026';
@@ -198,9 +202,6 @@
           .catch(function () {
             if (msg) msg.textContent = 'login failed — try again.';
           });
-      });
-      input.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Enter') { ev.preventDefault(); loginBtn.click(); }
       });
     }
     var logoutBtn = $('remote-logout');

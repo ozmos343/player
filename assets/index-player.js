@@ -211,6 +211,7 @@
   var selToggle = document.getElementById('sel-toggle');
   var selbar = document.getElementById('selbar');
   var selCount = document.getElementById('sel-count');
+  var selAll = document.getElementById('sel-all');
   var selPlay = document.getElementById('sel-play');
   var selQueue = document.getElementById('sel-queue');
   var selPlaylist = document.getElementById('sel-playlist');
@@ -949,6 +950,15 @@
   if (fsVizMode) { rebuildVizModeOptions(); fsVizMode.value = vizMode; fsVizMode.addEventListener('change', applyVizMode); }
   if (fsVizSens) { fsVizSens.value = String(vizSens); applyVizSens(); fsVizSens.addEventListener('input', applyVizSens); }
   var vizAudio = null; // {ctx, analyser, bins} once attempted; false = unsupported
+  var vizShadow = null; // a muted mirror of <audio id="player"> that the
+  // analyser listens to — the analyser must NOT wrap the main element:
+  // createMediaElementSource re-routes the element's output through
+  // the AudioContext, and ios suspends the context when the app
+  // backgrounds, so playback stopped whenever oz closed the app.
+  // the shadow is muted and captured instead; the main element plays
+  // directly and keeps playing in the background like it used to.
+  // the shadow only mirrors timing — it never drives the ui, the
+  // queue, or the listen counting, which all stay on the main element.
   var vizRaf = null;
   var vizLastPost = 0;
   var vizLoaded = false;
@@ -962,23 +972,53 @@
       if (!window.AudioContext && !window.webkitAudioContext) { vizAudio = false; return null; }
       var AC = window.AudioContext || window.webkitAudioContext;
       var ctx = new AC();
-      var src = ctx.createMediaElementSource(audio);
+      if (!vizShadow) {
+        vizShadow = new Audio();
+        vizShadow.crossOrigin = 'anonymous'; // same as the main element:
+        vizShadow.volume = 0; // the analyser needs frequency data, and
+        vizShadow.muted = true; // without CORS it only ever reads zeros.
+        vizShadow.preload = 'auto';
+      }
+      var src = ctx.createMediaElementSource(vizShadow);
       var analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.82;
+      // 0.5, not 0.82: the old smoothing smeared kick transients flat
+      // before the engine ever saw them, so beats barely registered.
+      // per-mode smoothing still lives engine-side.
+      analyser.smoothingTimeConstant = 0.5;
       src.connect(analyser);
       analyser.connect(ctx.destination);
       vizAudio = { ctx: ctx, analyser: analyser, bins: new Uint8Array(analyser.frequencyBinCount) };
     } catch (e) { vizAudio = false; return null; }
     return vizAudio;
   }
+  function vizSyncShadow() {
+    if (!vizShadow || !audio.src) return;
+    try {
+      if (vizShadow.src !== audio.src) {
+        vizShadow.src = audio.src;
+        vizShadow.currentTime = audio.currentTime || 0;
+      } else if (Math.abs(vizShadow.currentTime - audio.currentTime) > 0.3) {
+        vizShadow.currentTime = audio.currentTime;
+      }
+    } catch (e) { /* metadata not loaded yet — the next tick retries */ }
+    if (vizShadow.paused) {
+      var p = vizShadow.play();
+      if (p && p.catch) p.catch(function () {});
+    }
+  }
   function vizTick(ts) {
     vizRaf = null;
-    if (!vizOn || !fsEl || fsEl.hidden || audio.paused) return;
+    if (!vizOn || !fsEl || fsEl.hidden) return;
+    if (audio.paused) {
+      if (vizShadow && !vizShadow.paused) vizShadow.pause();
+      return;
+    }
     if (ts - vizLastPost >= 33) {
       vizLastPost = ts;
       var va = ensureVizAudio();
       if (va) {
+        vizSyncShadow();
         if (va.ctx.state === 'suspended') va.ctx.resume().catch(function () {});
         va.analyser.getByteFrequencyData(va.bins);
         vizPost({ type: '343-viz', cmd: 'audio', data: va.bins.slice() });
@@ -1790,7 +1830,7 @@
        function () { closeCtx(); shareTrack(id); }],
       ['copy track link', function () { closeCtx(); copyLink(id); }],
       ['copy short link', function () { closeCtx(); copyShortLink(id); }],
-      ['select', function () { closeCtx(); enterSelect(id); }],
+      ['select multiple', function () { closeCtx(); enterSelect(id); }],
     ];
     // when the tap setting is "add", a plain tap never replaces the
     // queue — so the menu offers the replace path explicitly, right
@@ -1907,6 +1947,7 @@
   function enterSelect(id) {
     selecting = true;
     document.body.classList.add('selecting');
+    if (selToggle) selToggle.setAttribute('aria-pressed', 'true');
     if (selbar) selbar.hidden = false;
     if (id) toggleSelect(id);
     else updateSelbar();
@@ -1915,6 +1956,7 @@
     selecting = false;
     selected = {};
     document.body.classList.remove('selecting');
+    if (selToggle) selToggle.setAttribute('aria-pressed', 'false');
     document.querySelectorAll('li.selected').forEach(function (li) {
       li.classList.remove('selected');
     });
@@ -2556,7 +2598,7 @@
     else enterSelect();
   });
   // header filter button: reveal the (hidden) filter input and focus
-  // it; tapping again hides it and clears the query. (ctrl/cmd+shift+f
+  // it; tapping again hides it and clears the query. (ctrl/cmd+alt+f
   // in the keydown listener below calls this too.)
   function toggleFilter() {
     closeMenus();
@@ -2571,12 +2613,17 @@
     }
   }
   if (filterBtn) filterBtn.addEventListener('click', toggleFilter);
-  // select all enters multi-select mode with every visible track
-  // selected. (select-all is the menu path; the long-press /
-  // right-click menu's "select" still enters multi-select with one
-  // track, as before.)
+  // select multiple enters multi-select mode with nothing selected —
+  // the top-bar checkbox icon, the ⋮ menu item, and the context menu
+  // all land here. selecting everything is a separate step now: the
+  // "select all" button in the selection bar (visible once selecting),
+  // which takes every visible track. the context menu's
+  // "select multiple" still enters with the one long-pressed track.
   if (moreSelect) moreSelect.addEventListener('click', function () {
     closeMenus();
+    if (!selecting) enterSelect();
+  });
+  if (selAll) selAll.addEventListener('click', function () {
     if (!selecting) enterSelect();
     visibleIds().forEach(function (id) {
       if (!selected[id]) toggleSelect(id);
@@ -2625,8 +2672,8 @@
     if (ev.target.closest && !ev.target.closest('#more-menu, .drawer, label[for="nav-toggle"], #nav-toggle')) closeMenus();
   });
   document.addEventListener('keydown', function (ev) {
-    if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && (ev.key === 'f' || ev.key === 'F')) {
-      // ctrl/cmd+shift+f opens the filter; plain ctrl/cmd+f stays
+    if ((ev.ctrlKey || ev.metaKey) && ev.altKey && (ev.key === 'f' || ev.key === 'F')) {
+      // ctrl/cmd+alt+f opens the filter; plain ctrl/cmd+f stays
       // the browser's find bar.
       // inert while typing anywhere (including the filter input itself).
       var t = ev.target;

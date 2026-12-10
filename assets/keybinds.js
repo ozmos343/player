@@ -15,7 +15,7 @@
 // 'ArrowLeft'} etc. escape is fixed (it closes things) and is not
 // an op — it can't be rebound.
 //
-// the open-filter op joins when the filter branch lands (ctrl/cmd+shift+f
+// the open-filter op joins when the filter branch lands (ctrl/cmd+alt+f
 // is that branch's); it does not exist in the player yet.
 (function () {
   var LS_KEY = 'player:keybinds';

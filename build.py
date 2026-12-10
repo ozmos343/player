@@ -672,6 +672,7 @@ table.stats{border-collapse:collapse;margin:16px 0;max-width:640px;width:100%}
 table.stats td,table.stats th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
 table.stats td.n,table.stats th.n{text-align:right;color:var(--cyan)}
 .empty{border:1px dashed var(--line-strong);padding:24px;margin:24px 0;color:var(--muted);max-width:640px}
+.visually-hidden{position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 [hidden]{display:none!important}
 ul.tracks li.playing a.t{color:var(--green)}
 ul.tracks li.playing::before{content:"▶";color:var(--green);flex:none}
@@ -702,20 +703,22 @@ ul.tracks li.playing::before{content:"▶";color:var(--green);flex:none}
 #oz-prompt button{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:6px 12px;min-height:36px}
 #oz-prompt button:hover{border-color:var(--green);color:var(--green)}
 #oz-prompt #oz-prompt-x{border-color:var(--line);color:var(--muted);padding:6px 10px}
-.wordmark{color:var(--green);font-size:28px;letter-spacing:.04em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:flick 9s infinite}
+.wordmark{color:var(--green);font-size:22px;letter-spacing:.04em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:flick 9s infinite}
 .wordmark:hover{color:var(--green);text-decoration:none}
 .wordmark a{color:var(--green);text-decoration:none}
-h1.wordmark{margin:0;font-size:28px}
+h1.wordmark{margin:0;font-size:22px}
 .menu{position:relative;flex:none}
-.menu summary{list-style:none;cursor:pointer;color:var(--cyan);font-size:22px;line-height:1;min-width:48px;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid var(--cyan);border-radius:10px;background:var(--pane);padding:0 10px;transition:border-color .15s,color .15s,background .15s;-webkit-tap-highlight-color:transparent}
+.menu summary{list-style:none;cursor:pointer;color:var(--cyan);font-size:22px;line-height:1;min-width:48px;min-height:48px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;padding:0 10px;transition:color .15s,background .15s;-webkit-tap-highlight-color:transparent}
 .menu summary::-webkit-details-marker{display:none}
-.menu summary:hover{border-color:var(--green);color:var(--green)}
+.menu summary:hover{color:var(--green)}
 .menu summary:active{background:var(--tint)}
 .nav-toggle{position:absolute;opacity:0;pointer-events:none}
-.menu-btn{flex:none;cursor:pointer;color:var(--cyan);font-size:22px;line-height:1;min-width:48px;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid var(--cyan);border-radius:10px;background:var(--pane);padding:0 10px;transition:border-color .15s,color .15s,background .15s;-webkit-tap-highlight-color:transparent}
-.menu-btn:hover{border-color:var(--green);color:var(--green)}
+.menu-btn{flex:none;cursor:pointer;color:var(--cyan);font-size:22px;line-height:1;min-width:48px;min-height:48px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;padding:0 10px;transition:color .15s,background .15s;-webkit-tap-highlight-color:transparent}
+.menu-btn:hover{color:var(--green)}
 .menu-btn:active{background:var(--tint)}
 #filter-btn .ic{width:24px;height:24px;display:block}
+#sel-toggle .ic{width:24px;height:24px;display:block}
+#sel-toggle[aria-pressed="true"]{color:var(--green)}
 .drawer{position:fixed;top:0;left:0;bottom:0;width:min(320px,86vw);background:var(--pane);border-right:1px solid var(--green);box-shadow:12px 0 32px rgba(0,0,0,.7);z-index:70;padding:8px;transform:translateX(-105%);transition:transform .25s ease;overflow-y:auto}
 #nav-toggle:checked ~ .drawer{transform:translateX(0)}
 .drawer-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:69;opacity:0;pointer-events:none;transition:opacity .25s ease}
@@ -1183,9 +1186,10 @@ for a, alb in album_keys:
 def site_header(with_more=False, wordmark_h1=False):
     wm = '<h1 class="wordmark"><a href="/">la.playa</a></h1>' if wordmark_h1 else '<a class="wordmark" href="/">la.playa</a>'
     more = ('<button id="filter-btn" class="menu-btn" type="button" aria-label="filter"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>'
+            '<button id="sel-toggle" class="menu-btn" type="button" aria-label="select multiple" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></button>'
             '<details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary>'
             '<div class="drawer">'
-            '<button id="more-select" type="button">select all</button>'
+            '<button id="more-select" type="button">select multiple</button>'
             '<a href="/settings/">settings</a></div></details>') if with_more else ''
     return (f'<header class="topbar">'
             f'<input type="checkbox" id="nav-toggle" class="nav-toggle" />'
@@ -1219,7 +1223,7 @@ def settings_markup():
 </section>
 <section id="shortcuts">
 <h2>keyboard shortcuts</h2>
-<p class="sub">space or k — play / pause<br>j — previous track<br>l — next track<br>ctrl+shift+f — filter tracks / artists</p>
+<p class="sub">space or k — play / pause<br>j — previous track<br>l — next track<br>ctrl+alt+f — filter tracks / artists</p>
 <p class="sub">numpad: 5 — play / pause · 4 — previous · 6 — next<br>numpad 0 — stop · * — shuffle · + — repeat</p>
 <p class="sub">← / → — seek 5 seconds · ↑ / ↓ — volume<br>m — mute · q — queue · f — full-screen player</p>
 <p class="sub">shortcuts don't fire while you're typing in a text field.</p>
@@ -1275,7 +1279,7 @@ def settings_markup():
 <section id="oz-login">
 <h2>this device is oz</h2>
 <p class="sub" id="oz-status">not logged in as oz — plays from this browser count as a visitor, not as yours.</p>
-<p id="oz-login-form"><input id="oz-passcode" type="password" placeholder="passcode" autocomplete="current-password" aria-label="oz passcode" /> <button id="oz-login-btn" type="button">log in as oz</button> <span class="sub" id="oz-msg"></span></p>
+<form id="oz-login-form"><input type="text" name="username" autocomplete="username" value="oz" class="visually-hidden" aria-hidden="true" tabindex="-1" /><input id="oz-passcode" name="password" type="password" placeholder="passcode" autocomplete="current-password" aria-label="oz passcode" /> <button id="oz-login-btn" type="submit">log in as oz</button> <span class="sub" id="oz-msg"></span></form>
 <p><button id="oz-logout" type="button" hidden>log out</button></p>
 <p class="sub">the passcode is never stored on this device — only the login token is. a new browser isn't oz until the passcode is entered there.</p>
 </section>"""
@@ -1355,6 +1359,7 @@ def player_chrome():
 <div id="toast" hidden></div>
 <div id="selbar" hidden>
 <span class="sel-count" id="sel-count">0 selected</span>
+<button id="sel-all" type="button">select all</button>
 <button id="sel-play" type="button">play</button>
 <button id="sel-queue" type="button">add to queue</button>
 <button id="sel-playlist" type="button">add to playlist</button>
@@ -1701,7 +1706,7 @@ remote_html = head("remote — la.playa", "control what's playing from your phon
 <p class="sub">control the playing session from your phone. <a href="/">back to the library</a></p>
 <div id="remote-auth">
 <p class="sub">log in as oz to send commands.</p>
-<div class="remote-row"><input id="remote-passcode" type="password" placeholder="passcode" autocomplete="current-password" /><button id="remote-login-btn" type="button">log in</button></div>
+<form id="remote-auth-form" class="remote-row"><input type="text" name="username" autocomplete="username" value="oz" class="visually-hidden" aria-hidden="true" tabindex="-1" /><input id="remote-passcode" name="password" type="password" placeholder="passcode" autocomplete="current-password" /><button id="remote-login-btn" type="submit">log in</button></form>
 <p class="sub" id="remote-auth-msg"></p>
 </div>
 <div id="remote-main" hidden>

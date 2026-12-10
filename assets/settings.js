@@ -74,11 +74,17 @@
         save();
       });
     }
+    var loginForm = document.getElementById('oz-login-form');
     var loginBtn = document.getElementById('oz-login-btn');
     var input = document.getElementById('oz-passcode');
     var msg = document.getElementById('oz-msg');
-    if (loginBtn && input) {
-      loginBtn.addEventListener('click', function () {
+    // the login is a real <form> now (with a named password field and
+    // a username field, so bitwarden sees a complete login form and
+    // offers to fill it). submit — button click or enter — runs the
+    // same auth fetch; the form never posts natively.
+    if (loginForm && input) {
+      loginForm.addEventListener('submit', function (ev) {
+        ev.preventDefault();
         var passcode = (input.value || '').trim();
         if (!passcode) return;
         if (msg) msg.textContent = 'checking\u2026';
@@ -107,9 +113,6 @@
           .catch(function () {
             if (msg) msg.textContent = 'login failed — try again.';
           });
-      });
-      input.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Enter') { ev.preventDefault(); loginBtn.click(); }
       });
     }
     var logoutBtn = document.getElementById('oz-logout');
