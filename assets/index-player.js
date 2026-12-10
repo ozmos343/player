@@ -2147,6 +2147,23 @@
       closeCtx();
       closeChooser();
     }
+    // desktop keyboard shortcuts: space/k play-pause, j previous,
+    // l next. global across the app, not just in the full-screen
+    // player — but never while typing: a keypress in a text field,
+    // the filter, a select, a checkbox/radio, or a contenteditable
+    // region is text or a control, not a command. modifier combos
+    // (ctrl/cmd/alt) are the browser's. space preventDefaults so it
+    // doesn't scroll the page or double-trigger a focused button
+    // (a space keydown on a focused play button would both fire
+    // this handler and click the button).
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    var kt = ev.target;
+    if (kt && (kt.tagName === 'TEXTAREA' || kt.tagName === 'SELECT' || kt.isContentEditable ||
+        (kt.tagName === 'INPUT' && kt.type !== 'range'))) return;
+    var k = ev.key && ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+    if (k === ' ' || k === 'k') { ev.preventDefault(); toggle(); }
+    else if (k === 'j') { playPrev(); }
+    else if (k === 'l') { playNext(); }
   });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) postListen(true);
