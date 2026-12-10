@@ -246,7 +246,7 @@
   var toastEl = document.getElementById('toast');
   var filterInput = document.getElementById('filter');
   var filterWrap = document.getElementById('filter-wrap');
-  var moreFilter = document.getElementById('more-filter');
+  var filterBtn = document.getElementById('filter-btn');
   var moreSelect = document.getElementById('more-select');
   var moreMenu = document.getElementById('more-menu');
   // (no nav-menu element any more: the hamburger is the #nav-toggle
@@ -2073,12 +2073,10 @@
     if (selecting) exitSelect();
     else enterSelect();
   });
-  // 3-dot menu: filter reveals the (hidden) filter input and focuses
-  // it; tapping filter again hides it and clears the query. select all
-  // enters multi-select mode with every visible track selected.
-  // (select-all is the menu path; the long-press / right-click menu's
-  // "select" still enters multi-select with one track, as before.)
-  if (moreFilter) moreFilter.addEventListener('click', function () {
+  // header filter button: reveal the (hidden) filter input and focus
+  // it; tapping again hides it and clears the query. (ctrl/cmd+f in
+  // the keydown listener below calls this too.)
+  function toggleFilter() {
     closeMenus();
     if (!filterWrap || !filterInput) return;
     if (filterWrap.hidden) {
@@ -2089,7 +2087,12 @@
       filterInput.value = '';
       applyFilter();
     }
-  });
+  }
+  if (filterBtn) filterBtn.addEventListener('click', toggleFilter);
+  // select all enters multi-select mode with every visible track
+  // selected. (select-all is the menu path; the long-press /
+  // right-click menu's "select" still enters multi-select with one
+  // track, as before.)
   if (moreSelect) moreSelect.addEventListener('click', function () {
     closeMenus();
     if (!selecting) enterSelect();
@@ -2140,6 +2143,15 @@
     if (ev.target.closest && !ev.target.closest('#more-menu, .drawer, label[for="nav-toggle"], #nav-toggle')) closeMenus();
   });
   document.addEventListener('keydown', function (ev) {
+    if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'f' || ev.key === 'F')) {
+      // ctrl/cmd+f opens the filter instead of the browser's find bar.
+      // inert while typing anywhere (including the filter input itself).
+      var t = ev.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      ev.preventDefault();
+      toggleFilter();
+      return;
+    }
     if (ev.key === 'Escape') {
       closeMenus();
       if (sheetOpen()) { closeSheet(); return; }
