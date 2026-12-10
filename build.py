@@ -442,8 +442,8 @@ ul.tracks li a.t:hover{color:#00ff66}
 .jp-play:hover{background:#00e5d0}
 .jp-time{color:#9aa79f;white-space:nowrap}
 .jp-seek{width:100%;max-width:640px;accent-color:#00ff66;height:36px;margin:8px 0 0;cursor:pointer}
-#jp-copy{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:44px}
-#jp-copy:hover{border-color:#00ff66;color:#00ff66}
+#jp-copy,#pl-share-copy{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:44px}
+#jp-copy:hover,#pl-share-copy:hover{border-color:#00ff66;color:#00ff66}
 .meta{color:#9aa79f}
 .meta b{color:#d8ffe9}
 .tag{display:inline-block;border:1px solid #ff00c8;color:#ff00c8;padding:1px 8px;font-size:12px;margin-right:8px}
@@ -477,6 +477,7 @@ ul.tracks li.playing a.t::before{content:"▶ ";color:#00ff66}
 #playlists ul{list-style:none;margin:0;padding:0}
 #playlists li{padding:6px 0;border-bottom:1px solid #111;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #playlists .pl-name{flex:1;min-width:0}
+#playlists a.pl-name{color:#d8ffe9}
 #playlists button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:36px}
 #playlists button:hover{border-color:#00ff66;color:#00ff66}
 #playlists button.danger{color:#ff00c8;border-color:#ff00c8}
@@ -1270,6 +1271,37 @@ os.makedirs(os.path.join(SRC, "playlists"), exist_ok=True)
 with open(os.path.join(SRC, "playlists/index.html"), "w") as f:
     f.write(playlists_html)
 print("playlists: page")
+
+# ---- shareable playlist page ---------------------------------------
+# /playlist/<id>/ is the link you send someone: the playlist itself
+# lives on the server (KV), so there is ONE static shell, not one page
+# per playlist — the page loads the playlist by id at runtime
+# (assets/index-player.js reads the id from the pathname and fetches
+# /api/player/playlist). a playlist works the moment it is created, no
+# rebuild; a deleted one shows "playlist not found", never a broken
+# player. vercel.json rewrites /playlist/<id>/ to this shell. no-js
+# fallback is an explanation + library link: the tracks themselves need
+# javascript (they live on the server). no prune coverage needed: the
+# shell is one static file, never per-item pages.
+playlist_share_html = head("playlist — la.playa", "a shared playlist on la.playa.", SITE + "/playlist/", OG) + f"""<body>
+{site_header()}
+{filter_input()}
+<main id="spa-content">
+<p><a href="/">&larr; library</a></p>
+<h1 id="pl-share-name">playlist</h1>
+<p class="sub" id="pl-share-meta">loading&hellip;</p>
+<p class="meta"><button id="pl-share-copy" type="button">copy link</button> &middot; <a href="/playlists/">all playlists</a></p>
+<ul class="tracks" id="pl-share-list"></ul>
+<noscript><p class="sub">this playlist lives on the server and needs javascript to play.</p></noscript>
+</main>
+{player_chrome()}
+</body>
+</html>
+"""
+os.makedirs(os.path.join(SRC, "playlist"), exist_ok=True)
+with open(os.path.join(SRC, "playlist/index.html"), "w") as f:
+    f.write(playlist_share_html)
+print("playlist: share shell")
 
 # ---- track pages -------------------------------------------------------
 for t in tracks:
