@@ -1116,9 +1116,8 @@ def settings_markup():
     return """<section id="settings">
 <h2>settings</h2>
 <div class="set-row"><span>tap a track:</span>
-<label><input type="radio" name="tap-action" value="here" checked /> play here</label>
-<label><input type="radio" name="tap-action" value="add" /> add to queue &amp; play</label>
-<label><input type="radio" name="tap-action" value="replace" /> replace queue &amp; play</label>
+<label><input type="radio" name="tap-action" value="replace" checked /> replace queue</label>
+<label><input type="radio" name="tap-action" value="add" /> add to queue</label>
 </div>
 <div class="set-row"><label><input type="checkbox" id="set-open-player" /> open the full-screen player when a song starts</label></div>
 </section>

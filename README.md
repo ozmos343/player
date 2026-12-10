@@ -21,9 +21,10 @@ web media player for oz's own music. every play tracked, year-end recaps.
   the whole row is the tap target; track pages stay as permalinks and the
   no-js fallback, and taps during playback never navigate away.
 - tap settings (on the index, saved in localstorage on the device):
-  tap action — play here (queue = tapped track + visible list after it),
-  add to queue &amp; play (append to the end, jump to it, play now),
-  replace queue &amp; play (queue = just that song); plus a toggle to open
+  tap action — replace queue (tap clears the queue and plays the view
+  the track sits in, from the tapped track on) or add to queue (tap
+  appends just that track, nothing playing is interrupted); ctrl/cmd-
+  click on desktop always does the other action; plus a toggle to open
   the full-screen player whenever a song starts.
 - desktop layout: at >=1024px the player uses the screen instead of a
   narrow phone column — library rows flow into 2 columns (3 at
@@ -39,7 +40,9 @@ web media player for oz's own music. every play tracked, year-end recaps.
   current track first and shuffles the rest; repeat cycles off → all → one.
 - long-press a row (~500ms, or right-click on desktop) for a context
   menu: play now, play next, add to queue, add to playlist, share to
-  tacitus · remix on suno, copy track link, select.
+  tacitus · remix on suno, copy track link, select. when the tap
+  setting is add to queue, the menu also offers replace queue with
+  this view.
 - multi-select: the select button enters it; tap rows to pick several; a
   bottom bar offers play (queue = selection in order), add to queue
   (append the selection), add to playlist (all at once), cancel.
