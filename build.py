@@ -985,6 +985,7 @@ ul.artist-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column
    the left column and spans all rows; title, artist, buttons and
    lyrics stack in the right one. controls stay anchored at the bottom. */
 #fs .fs-top,#fs .fs-mid,#fs .fs-bottom{max-width:1100px}
+#fs .fs-seek{max-width:none}
 #fs .fs-mid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:32px;align-items:center;align-content:safe center}
 #fs .fs-mid .fs-art{grid-row:1 / span 4;grid-column:1;margin:8px 0;aspect-ratio:1/1;min-height:56vh;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #fs .fs-mid .fs-art span{min-width:0;max-width:100%}
