@@ -841,6 +841,7 @@ html.fs-open,html.fs-open body{overflow:hidden}
 #qsheet.open{transform:translateY(0)}
 #qsheet .qs-handle{text-align:center;padding:4px 0 0}
 #qs-close{background:none;border:0;color:var(--cyan);font:inherit;font-size:22px;cursor:pointer;padding:4px 24px;min-height:36px}
+#qs-close .ic{width:22px;height:22px;display:block;margin:0 auto}
 #qsheet .qs-head{max-width:640px;width:100%;margin:0 auto;padding:0 16px}
 #qsheet .qs-head h2{border:0;margin:0 0 4px;font-size:clamp(20px,5vw,28px)}
 #qs-open-player{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:8px 14px;min-height:44px}
@@ -1316,7 +1317,7 @@ def player_chrome():
 </div>
 <div id="qs-backdrop" hidden></div>
 <div id="qsheet" hidden role="dialog" aria-label="queue">
-<div class="qs-handle"><button id="qs-close" type="button" aria-label="close queue">&or;</button></div>
+<div class="qs-handle"><button id="qs-close" type="button" aria-label="close queue"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button></div>
 <div class="qs-head"><h2>queue</h2><p class="sub" id="qs-now">nothing playing — tap a track to start.</p><button id="qs-open-player" type="button">open player</button></div>
 <ul class="queue" id="qs-list"></ul>
 </div>
