@@ -632,6 +632,18 @@ ul.queue li.played a.t{color:#9aa79f}
 .album-list li .count{color:#00e5d0;font-size:14px}
 .album-list li .artist{color:#9aa79f;font-size:14px}
 .album-cover{max-width:320px;border:1px solid #00ff66;margin:16px 0;display:block}
+/* now-playing badge: a compact card — cover big, title + artist, a
+   playing/paused dot. measured glitch: one hard teal shadow and one
+   pulsing green dot while playing, nothing else moving. */
+.now-badge{max-width:420px;border:1px solid #00e5d0;background:#0a0a0a;padding:16px;box-shadow:6px 6px 0 rgba(0,229,208,.18);margin:16px 0}
+.now-badge .album-cover{width:100%;max-width:none;margin:0 0 12px}
+.now-badge h2{margin:0 0 4px;font-size:22px;line-height:1.2}
+.now-badge .sub{margin:0 0 8px}
+.now-badge .meta{margin:8px 0 0}
+.now-art-ph{aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;border:1px dashed #333;color:#555;font-size:64px;margin:0 0 12px}
+.now-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#555;vertical-align:1px;margin-right:6px}
+.now-dot.now-playing{background:#00ff66;animation:nowpulse 1.6s ease-in-out infinite}
+@keyframes nowpulse{0%,100%{opacity:1}50%{opacity:.3}}
 /* add page: search + download queue + disk */
 #add-disk{border:1px dashed #333;padding:12px 16px;margin:16px 0;max-width:640px}
 #add-disk .bar{height:10px;background:#111;margin:8px 0}
@@ -1221,12 +1233,17 @@ with open(os.path.join(SRC, "recaps/index.html"), "w") as f:
 
 # ---- now-playing shell -------------------------------------------------
 # /now/ shows what oz is playing right now, live from /api/player/now
-# (the /np irc command reads the same api): track, artist, cover when
-# the track has one, since when, playing/paused, and a link to the
-# track's share page. /now/<sid>/ shows one fingerprint session's
-# now-playing instead — the shell is one static file, the sid comes
-# from the pathname at runtime (assets/now.js), and vercel.json
-# rewrites /now/<sid>/ to this shell, same shape as /playlist/<id>/.
+# (the /np irc command reads the same api), as a compact badge: cover
+# art big, title + artist, a playing/paused dot, position/duration and
+# since-when, and a link to the track's share page. /now/<sid>/ shows
+# one fingerprint session's now-playing instead — the shell is one
+# static file, the sid comes from the pathname at runtime
+# (assets/now.js), and vercel.json rewrites /now/<sid>/ to this shell,
+# same shape as /playlist/<id>/. the state is also embedded in the
+# page after each poll for readers that don't call the api: a
+# <script type="application/json" id="now-data"> block (the api
+# response shape) plus data attributes on the badge element. the json
+# api stays the primary machine contract.
 # no-js fallback is a note + the api link: the state is live data.
 # a section page like recaps/ — never prune-touched.
 now_html = head("now playing — la.playa", "what oz is playing right now.", SITE + "/now/", OG) + f"""<body>
@@ -1235,6 +1252,7 @@ now_html = head("now playing — la.playa", "what oz is playing right now.", SIT
 <div id="spa-content">
 <h1>now playing<span class="accent">_</span></h1>
 <div id="now-state"><p class="sub">loading&hellip;</p></div>
+<script type="application/json" id="now-data"></script>
 <noscript><p class="sub">now playing is live data — see <a href="/api/player/now">the api</a>.</p></noscript>
 </div>
 {player_chrome()}
