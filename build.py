@@ -4,6 +4,8 @@
 Seed (nothing else):
 - 626 SoundCloud downloads (~/workspace/vercel-apps/music/data.json)
 - 606 published Suno tracks (suno-explorer data.json + uploaded file lists)
+- 193 Yung Innanet tracks (yung-innanet.json, committed seed data —
+  the manifest's track data plus the fetched .lrc texts)
 
 Output: one combined data.json + index + one static page per track + recaps shell.
 Run from anywhere; writes into ~/workspace/vercel-apps/player/.
@@ -36,6 +38,8 @@ MUSIC_DATA = os.path.join(HOME, "workspace/vercel-apps/music/data.json")
 SUNO_DATA = os.path.join(HOME, "workspace/vercel-apps/suno-explorer/assets/data.json")
 V45_LIST = os.path.join(HOME, "workspace/.suno-upload/v45.txt")
 PUB_LIST = os.path.join(HOME, "workspace/.suno-upload/published.txt")
+YIN_DATA = os.path.join(SRC, "yung-innanet.json")
+YIN_ITEM_URL = "https://archive.org/details/yung-innanet-archive"
 AUDIO_HOST = os.environ.get("PLAYER_AUDIO_HOST", "https://audio.casuconsulto.click")
 SITE = os.environ.get("PLAYER_SITE_URL", "https://tunes.casuconsulto.click")  # custom subdomain, oz's call Dec 7 2026
 ADD_SERVICE_URL = os.environ.get("ADD_SERVICE_URL", "https://add.casuconsulto.click")
@@ -68,6 +72,19 @@ def plural(n):
     return f"{n} track{'s' if n != 1 else ''}"
 
 
+def slugify(s):
+    # NFKD-fold first: a stylised artist name like 𝐀𝐈𝐝𝐚𝐭𝐚 (mathematical
+    # bold) folds to plain ascii "aidata" instead of collapsing to the
+    # "artist" fallback — which would collide the moment a second
+    # all-non-ascii artist arrives and trip the uniqueness assert.
+    # (defined up here because the yung-innanet seed loader below needs
+    # it before the artist/album code further down.)
+    folded = unicodedata.normalize("NFKD", s)
+    ascii_s = "".join(c for c in folded if not unicodedata.combining(c))
+    ascii_s = ascii_s.encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", "-", ascii_s.lower()).strip("-") or "artist"
+
+
 def load_suno_files():
     """clip id -> (group, basename) from the uploaded file lists."""
     out = {}
@@ -98,6 +115,57 @@ def load_suno_lyrics():
         if lyrics and lyrics.strip():
             out[clip] = lyrics
     con.close()
+    return out
+
+
+def load_yung_innanet():
+    """yung innanet seed tracks, from the committed yung-innanet.json.
+
+    the file is the manifest's track data plus the fetched .lrc texts
+    (built once by ~/workspace/yung-innanet/fetch-lrc-and-build-json.py),
+    so the build never depends on the manifest path or the live host.
+    ids are yin:<folder-slug>-<nn>-<title-slug>, nn the filename track
+    number — stable, and unique per album folder by construction
+    (folder, nn) has no duplicates in the manifest. slugs yin-...,
+    same shape. audio/cover urls are the audio host + the stored
+    relative paths, quoted per segment. album stays null for the 85
+    SoundCloud non-album tracks, so they group under Unknown Album
+    like everything else without an album tag. lyrics is the plain
+    text derived from the .lrc; synced_lyrics the raw .lrc text.
+    returned sorted by album then track number — that is the group's
+    order on the index, in data.json, and on the artist pages.
+    """
+    with open(YIN_DATA) as f:
+        data = json.load(f)
+    assert data["track_count"] == len(data["tracks"]), "yung-innanet.json count mismatch"
+    out = []
+    for t in data["tracks"]:
+        folder_slug = slugify(t["folder"])
+        title_slug = slugify(t["title"])
+        nn = int(t["nn"])
+        audio_url = AUDIO_HOST + "/" + "/".join(urllib.parse.quote(p) for p in t["audio_rel"].split("/"))
+        cover_url = AUDIO_HOST + "/" + "/".join(urllib.parse.quote(p) for p in t["cover_rel"].split("/"))
+        out.append({
+            "id": f"yin:{folder_slug}-{nn:02d}-{title_slug}",
+            "slug": f"yin-{folder_slug}-{nn:02d}-{title_slug}",
+            "title": t["title"],
+            "artist": t["artist"],
+            "album": (t.get("album") or "").strip() or None,
+            "cover_url": cover_url,
+            "duration_ms": int(round(float(t["duration_seconds"]) * 1000)),
+            "audio_url": audio_url,
+            "source": "yung-innanet",
+            "suno_group": None,
+            "permalink_url": YIN_ITEM_URL,
+            "lyrics": (t.get("lyrics") or "").strip() or None,
+            "synced_lyrics": (t.get("synced_lyrics") or "").strip() or None,
+            "_yin_sort": ((t.get("album") or t["folder"]).lower(), nn),
+        })
+    out.sort(key=lambda t: t["_yin_sort"])
+    for t in out:
+        del t["_yin_sort"]
+    assert len({t["id"] for t in out}) == len(out), "duplicate yung-innanet id"
+    assert len({t["slug"] for t in out}) == len(out), "duplicate yung-innanet slug"
     return out
 
 
@@ -264,7 +332,16 @@ for s in suno_pub:
 # v45 count, derived two ways — the loop above and the group split
 # below must agree; that is the check now, not a literal.
 V45_N = v45_n
-print(f"seed: {SC_SEED_N} soundcloud + {SUNO_PUB_N} public suno ({V45_N} v45 originals)")
+yin_seed = load_yung_innanet()
+YIN_N = len(yin_seed)
+assert YIN_N > 0, "no yung innanet seed tracks"
+# no id/slug collision with the existing seeds is possible by
+# construction (yin: / yin- prefixes), but assert it anyway — a stale
+# yung-innanet.json must never silently double a track.
+assert not ({t["id"] for t in yin_seed} & {t["id"] for t in tracks}), "yung-innanet id collides with a seed track"
+assert not ({t["slug"] for t in yin_seed} & {t["slug"] for t in tracks}), "yung-innanet slug collides with a seed track"
+tracks.extend(yin_seed)
+print(f"seed: {SC_SEED_N} soundcloud + {SUNO_PUB_N} public suno ({V45_N} v45 originals) + {YIN_N} yung innanet")
 
 # added tracks (from /add): youtube gets its own section, suno gets its
 # own "suno — added" section; soundcloud downloads join the soundcloud
@@ -297,12 +374,14 @@ for e in added:
         "lyrics": (e.get("lyrics") or "").strip() or None,
         "synced_lyrics": (e.get("synced_lyrics") or "").strip() or None,
     })
-assert len(tracks) == SC_SEED_N + SUNO_PUB_N + len(added), len(tracks)
+assert len(tracks) == SC_SEED_N + SUNO_PUB_N + YIN_N + len(added), len(tracks)
 
 # counts (dynamic now — the added tracks move the totals).
 SC_N = len([t for t in tracks if t["source"] == "soundcloud"])
 SUNO_N = len([t for t in tracks if t["source"] == "suno"])
 YT_N = len([t for t in tracks if t["source"] == "youtube"])
+# YIN_N is set at load time, above (no /add download can be
+# yung-innanet — load_added only accepts youtube/soundcloud/suno).
 TOTAL_N = len(tracks)
 
 # order: soundcloud by account then title, suno newest first (reverse
@@ -322,7 +401,9 @@ yt = sorted([t for t in tracks if t["source"] == "youtube"],
             key=lambda t: t.get("created_at") or "", reverse=True)
 su_added = sorted([t for t in tracks if t["source"] == "suno" and t.get("added")],
                   key=lambda t: t.get("created_at") or "", reverse=True)
-tracks = sc + su_v45 + su_pub + su_added + yt
+# yung innanet: the loader's order already (album, then track number).
+yin = [t for t in tracks if t["source"] == "yung-innanet"]
+tracks = sc + su_v45 + su_pub + su_added + yt + yin
 
 # next/prev links follow data.json order
 for i, t in enumerate(tracks):
@@ -394,7 +475,7 @@ with open(os.path.join(SRC, "data.json"), "w") as f:
 ids = sorted(t["id"] for t in tracks)
 os.makedirs(os.path.join(SRC, "api/player"), exist_ok=True)
 with open(os.path.join(SRC, "api/player/_ids.js"), "w") as f:
-    f.write(f"// known track ids (generated from the combined index: {SC_N} soundcloud + {SUNO_N} suno + {YT_N} youtube).\n")
+    f.write(f"// known track ids (generated from the combined index: {SC_N} soundcloud + {SUNO_N} suno + {YT_N} youtube + {YIN_N} yung-innanet).\n")
     f.write("module.exports = new Set(" + json.dumps(ids) + ");\n")
 
 # _meta.js — id -> { title, artist, source } for the play/stats api.
@@ -772,17 +853,6 @@ def track_li(t, search_extra, show_artist=False):
     )
 
 
-def slugify(s):
-    # NFKD-fold first: a stylised artist name like 𝐀𝐈𝐝𝐚𝐭𝐚 (mathematical
-    # bold) folds to plain ascii "aidata" instead of collapsing to the
-    # "artist" fallback — which would collide the moment a second
-    # all-non-ascii artist arrives and trip the uniqueness assert.
-    folded = unicodedata.normalize("NFKD", s)
-    ascii_s = "".join(c for c in folded if not unicodedata.combining(c))
-    ascii_s = ascii_s.encode("ascii", "ignore").decode("ascii")
-    return re.sub(r"[^a-z0-9]+", "-", ascii_s.lower()).strip("-") or "artist"
-
-
 # artists: one page per artist — soundcloud accounts, soundcloud /
 # youtube / suno uploaders from /add, plus ozmos as one artist for the
 # seed suno tracks (artist "ozmos"). keyed by artist name across ALL
@@ -997,9 +1067,24 @@ if yt:
         f'<div id="yt-artists">\n<ul class="artist-rows">\n{yt_rows}\n</ul>\n</div>\n</details>'
     )
 
+# yung innanet: its own group, flat track list in the loader's order
+# (album, then track number), artist in the row — the group mixes yung
+# innanet and sedoyak, and the albums view is where the per-album
+# browsing lives.
+if yin:
+    yin_items = "\n".join(
+        track_li(t, t["artist"] + " " + (t.get("album") or ""), show_artist=True)
+        for t in yin
+    )
+    sections.append(
+        f'<details class="group" data-group="yung-innanet" id="yung-innanet">\n'
+        f'<summary class="ghead">yung innanet <span class="count">({plural(len(yin))})</span></summary>\n'
+        f'<ul class="tracks">\n{yin_items}\n</ul>\n</details>'
+    )
 
-index_desc = ("la.playa — oz's music library: soundcloud tracks and published suno tracks, "
-              "with year-end recaps.")
+
+index_desc = ("la.playa — oz's music library: soundcloud tracks, published suno tracks "
+              "and yung innanet tracks, with year-end recaps.")
 index_html = head("la.playa", index_desc, SITE + "/", OG) + f"""<body>
 {site_header(with_more=True, wordmark_h1=True)}
 {filter_input()}
@@ -1275,9 +1360,9 @@ print("playlists: page")
 for t in tracks:
     d = os.path.join(SRC, "track", t["slug"])
     os.makedirs(d, exist_ok=True)
-    src_tag = {"soundcloud": "soundcloud", "youtube": "youtube"}.get(t["source"]) or (
+    src_tag = {"soundcloud": "soundcloud", "youtube": "youtube", "yung-innanet": "yung innanet"}.get(t["source"]) or (
         f"suno / {t['suno_group']}" if t.get("suno_group") else ("suno / added" if t.get("added") else "suno"))
-    pl_label = {"soundcloud": "soundcloud permalink", "suno": "suno page", "youtube": "youtube page"}[t["source"]]
+    pl_label = {"soundcloud": "soundcloud permalink", "suno": "suno page", "youtube": "youtube page", "yung-innanet": "archive.org page"}[t["source"]]
     album_bit = f" &middot; album <b>{esc(t['album'])}</b>" if t.get("album") else ""
     cover_img = f'<p><img class="album-cover" src="{esc(t["cover_url"])}" alt="" /></p>' if t.get("cover_url") else ""
     suno_tag = ""
@@ -1335,7 +1420,7 @@ for t in tracks:
 for t in tracks:
     d = os.path.join(SRC, "listen", t["id"])
     os.makedirs(d, exist_ok=True)
-    src_tag = {"soundcloud": "soundcloud", "youtube": "youtube"}.get(t["source"]) or (
+    src_tag = {"soundcloud": "soundcloud", "youtube": "youtube", "yung-innanet": "yung innanet"}.get(t["source"]) or (
         f"suno / {t['suno_group']}" if t.get("suno_group") else ("suno / added" if t.get("added") else "suno"))
     cover_img = f'<p><img class="album-cover" src="{esc(t["cover_url"])}" alt="" /></p>' if t.get("cover_url") else ""
     desc = f"{t['title']} — {t['artist']}. {dur(t['duration_ms'])}. {src_tag}."
@@ -1405,5 +1490,5 @@ if pruned:
 else:
     print("prune: nothing stale")
 
-print(f"built: {TOTAL_N} tracks ({SC_N} soundcloud, {len(su_v45)} suno v45, {len(su_pub)} suno published, {YT_N} youtube)")
+print(f"built: {TOTAL_N} tracks ({SC_N} soundcloud, {len(su_v45)} suno v45, {len(su_pub)} suno published, {YT_N} youtube, {YIN_N} yung innanet)")
 print("files:", sum(len(fs) for _, _, fs in os.walk(SRC)))
