@@ -244,21 +244,30 @@
   // there is no second state to drift. shuffle/repeat live only in
   // the full-screen player: the bar is a compact strip and prev /
   // play / next is all it carries.
+  // <svg> elements have no `hidden` IDL attribute: assigning `.hidden`
+  // only sets a JS expando and never touches the content attribute, so
+  // the CSS `[hidden]{display:none!important}` never matches. the play/
+  // pause glyphs (and the mini-player art placeholder) are SVGs, so set
+  // or remove the attribute instead. HTML elements keep using `.hidden`.
+  function setSvgHidden(el, val) {
+    if (val) el.setAttribute('hidden', '');
+    else el.removeAttribute('hidden');
+  }
   function updatePlayIcons() {
     var playing = !audio.paused;
     var icPlay, icPause;
     if (nbPlay) {
       icPlay = nbPlay.querySelector('.ic-play');
       icPause = nbPlay.querySelector('.ic-pause');
-      if (icPlay) icPlay.hidden = playing;
-      if (icPause) icPause.hidden = !playing;
+      if (icPlay) setSvgHidden(icPlay, playing);
+      if (icPause) setSvgHidden(icPause, !playing);
       nbPlay.setAttribute('aria-label', playing ? 'pause' : 'play');
     }
     if (fsPlay) {
       icPlay = fsPlay.querySelector('.ic-play');
       icPause = fsPlay.querySelector('.ic-pause');
-      if (icPlay) icPlay.hidden = playing;
-      if (icPause) icPause.hidden = !playing;
+      if (icPlay) setSvgHidden(icPlay, playing);
+      if (icPause) setSvgHidden(icPause, !playing);
       fsPlay.setAttribute('aria-label', playing ? 'pause' : 'play');
     }
   }
@@ -272,10 +281,10 @@
     if (!nbArtImg && !nbArtPh) return;
     if (t && t.cover) {
       if (nbArtImg) { nbArtImg.src = t.cover; nbArtImg.hidden = false; }
-      if (nbArtPh) nbArtPh.hidden = true;
+      if (nbArtPh) setSvgHidden(nbArtPh, true);
     } else {
       if (nbArtImg) { nbArtImg.hidden = true; nbArtImg.removeAttribute('src'); }
-      if (nbArtPh) nbArtPh.hidden = false;
+      if (nbArtPh) setSvgHidden(nbArtPh, false);
     }
   }
   // queue position chip: current spot / total in the queue (1-based).
