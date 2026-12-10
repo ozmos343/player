@@ -101,9 +101,10 @@ hand-edit them.
 real vercel cli from a clean temp dir (index.html + data.json + assets/ +
 api/ + track/ + listen/ + recaps/ + artist/ + artists/ + settings/ + files/ +
 manifest.json + apple-touch-icon.png + add/ + albums/ + album/ +
-playlists/ + .vercel/),
+playlists/ + playlist/ + vercel.json + .vercel/),
 always with --archive=tgz (the plain multi-file upload hit vercel's
-free-tier api-upload-free rate limit in Dec 2026):
+free-tier api-upload-free rate limit in Dec 2026). vercel.json holds the
+/playlist/<id>/ rewrite — without it the share urls 404.
 
 ```
 ~/workspace/vercel-cli/node_modules/.bin/vercel deploy --prod --yes --scope ozmos --archive=tgz
