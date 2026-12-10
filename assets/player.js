@@ -26,6 +26,16 @@
   if (!audio) return;
   var trackId = document.body.getAttribute('data-track-id');
   var durationMs = parseInt(document.body.getAttribute('data-duration-ms') || '0', 10);
+  // track pages are direct-link entries by definition — a listen that
+  // starts here is a visitor listen, so its events carry via:'share'
+  // and stay out of oz's personal stats (same rule as the shell in
+  // assets/index-player.js). the check is the same shape as the
+  // shell's, so this file still does the right thing if it ever loads
+  // elsewhere; no sessionStorage here — a track page is one load, one
+  // track, no spa navigation.
+  var playingParam = '';
+  try { playingParam = new URLSearchParams(window.location.search).get('playing') || ''; } catch (e) { playingParam = ''; }
+  var viaShare = /^\/(listen|playlist|track)\//.test(window.location.pathname || '') || !!playingParam;
   var logged = false;
   var listened = 0; // raw seconds actually played this page load
   var reported = 0; // seconds already sent to the server
@@ -49,7 +59,9 @@
     var delta = Math.round(listened) - reported;
     if (delta < 1 || !trackId) return;
     reported += delta;
-    var body = JSON.stringify({ track_id: trackId, listened_seconds: delta });
+    var payload = { track_id: trackId, listened_seconds: delta };
+    if (viaShare) payload.via = 'share';
+    var body = JSON.stringify(payload);
     if (beacon && navigator.sendBeacon) {
       navigator.sendBeacon('/api/player/listen', new Blob([body], { type: 'application/json' }));
     } else {
@@ -76,10 +88,12 @@
     // play event never double-counts time the server already has.
     var delta = Math.round(listened) - reported;
     reported = Math.round(listened);
+    var payload = { track_id: trackId, listened_seconds: delta };
+    if (viaShare) payload.via = 'share';
     fetch('/api/player/play', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ track_id: trackId, listened_seconds: delta }),
+      body: JSON.stringify(payload),
     }).catch(function () {});
   }
 
