@@ -691,12 +691,20 @@ body.selecting #toast{bottom:152px}
 .artist-list{list-style:none;margin:0;padding:0}
 .artist-list li{padding:8px 0;border-bottom:1px solid #111;display:flex;gap:10px;align-items:baseline}
 .artist-list li .count{color:#00e5d0;font-size:14px}
-/* artist rows on the index: the whole row is the link to the artist page */
+/* artist rows on the index: the name is the link to the artist page;
+   the chevron (added by index-player.js) expands the artist's tracks
+   inline under the row, without leaving the page. */
 ul.artist-rows{list-style:none;margin:0;padding:0}
 ul.artist-rows li{padding:0;border-bottom:1px solid #111}
 ul.artist-rows li a{display:flex;gap:10px;align-items:baseline;padding:8px 4px;color:#d8ffe9}
 ul.artist-rows li a:hover{color:#00ff66;text-decoration:none}
 ul.artist-rows li a .count{color:#00e5d0;font-size:14px}
+.artist-row-head{display:flex;gap:2px;align-items:flex-start}
+.artist-row-head a{flex:1;min-width:0}
+.artist-expand{flex:none;width:32px;height:32px;margin-top:1px;background:none;border:1px solid #222;border-radius:8px;color:#00e5d0;font-size:17px;line-height:1;cursor:pointer;padding:0}
+.artist-expand:hover{border-color:#00ff66;color:#00ff66}
+.artist-expand[aria-expanded="true"]{color:#00ff66;border-color:#00e5d0}
+ul.artist-rows li ul.artist-tracks{margin:0 0 4px;padding-left:34px}
 /* lyrics: track pages + the full-screen player panel. plain text,
    pre-wrapped, readable — never a placeholder when there are none. */
 .lyrics{margin:24px 0;max-width:640px}
@@ -945,14 +953,14 @@ def player_chrome():
 """
 
 
-# the index lists the soundcloud artists as link rows: tap an artist
-# and you go to their page — the rows do not expand, do not list songs
-# inline, and have no separate "artist page" link (the row itself is the
-# link). the suno groups stay (a collection split, not artists). the flat
-# list of all tracks lives on /files/ now.
+# the index lists the soundcloud artists as link rows: tap the name
+# and you go to their page; the chevron beside it (wired by
+# assets/index-player.js) expands that artist's tracks inline under
+# the row, without leaving the page. the suno groups stay (a collection
+# split, not artists). the flat list of all tracks lives on /files/ now.
 sections = []
 sc_rows = "\n".join(
-    f'<li data-title="{esc(a.lower())}"><a href="/artist/{artist_slug[a]}/">{esc(a)} <span class="count">({plural(len(artist_tracks[a]))})</span></a></li>'
+    f'<li class="artist-row" data-artist="{esc(a)}" data-source="soundcloud" data-slug="{artist_slug[a]}" data-title="{esc(a.lower())}"><a href="/artist/{artist_slug[a]}/">{esc(a)} <span class="count">({plural(len(artist_tracks[a]))})</span></a></li>'
     for a in sc_artists
 )
 sections.append(
@@ -989,7 +997,7 @@ if su_added:
 # library right now, and the grouping only earns its keep with several.
 if yt:
     yt_rows = "\n".join(
-        f'<li data-title="{esc(a.lower())}"><a href="/artist/{artist_slug[a]}/">{esc(a)} <span class="count">({plural(len(artist_tracks[a]))})</span></a></li>'
+        f'<li class="artist-row" data-artist="{esc(a)}" data-source="youtube" data-slug="{artist_slug[a]}" data-title="{esc(a.lower())}"><a href="/artist/{artist_slug[a]}/">{esc(a)} <span class="count">({plural(len(artist_tracks[a]))})</span></a></li>'
         for a in yt_artists
     )
     sections.append(

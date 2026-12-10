@@ -113,7 +113,13 @@
     if (!t.id || !t.audioUrl) return;
     var existing = tracks[t.id];
     if (existing) {
-      existing.link = a;
+      // a re-render re-points the entry at the new row — but only when
+      // the new anchor is actually in the page. the full-registry
+      // preload (ensureFullRegistry) registers every track on detached
+      // anchors; letting those steal the link would drop the real rows
+      // from visibleIds() (it requires link.isConnected) and break
+      // queue building on any page that already had rows.
+      if (a.isConnected) existing.link = a;
       existing.title = t.title;
       existing.artist = t.artist;
       existing.album = t.album;
@@ -1440,6 +1446,7 @@
       sec.dataset.pgWired = '1';
       sec.addEventListener('toggle', function () {
         if (sec.open) applyPaging(sec.querySelector('ul.tracks'));
+        saveViewState();
       });
     });
   }
@@ -1451,6 +1458,184 @@
     });
   }
   pageFlatLists();
+
+  // ---- expandable artist rows (home page) + view state ------------
+  // artist rows on the index (ul.artist-rows) link to the artist page
+  // — and also expand inline: the chevron (added by wireArtistRows,
+  // so no-js clients never see a dead button) shows that artist's
+  // tracks under the row, from the full registry (ensureFullRegistry,
+  // one /data.json fetch per session, cached). the tracks render with
+  // playlistTrackRow, exactly like build-time rows, so tap-to-play,
+  // long-press, the + button and paging all behave the same. the name
+  // itself still goes to the artist page; only the chevron expands.
+  // the expanded list is scoped to the row's section (a soundcloud
+  // row shows that artist's soundcloud tracks, a youtube row their
+  // youtube tracks) — the artist page still shows everything.
+  // view state: which groups are open, which artist rows are
+  // expanded, and the scroll position, per pathname — in memory in
+  // this shell, plus sessionStorage so a refresh keeps it. groups
+  // stay collapsed by default; the restore only reopens what the user
+  // opened, it never opens anything on its own. saved on every toggle
+  // / expand and on leaving the page; restored after every content
+  // swap and on load.
+  var VIEW_KEY = 'player:viewState';
+  var viewState = {};
+  try {
+    var storedView = window.sessionStorage.getItem(VIEW_KEY);
+    if (storedView) viewState = JSON.parse(storedView) || {};
+  } catch (e) { viewState = {}; }
+  var lastSpaPath = window.location.pathname;
+  function artistRowKey(li) {
+    var sec = li.closest ? li.closest('details.group') : null;
+    var group = sec ? (sec.getAttribute('data-group') || '') : '';
+    return group + ':' + (li.getAttribute('data-slug') || '');
+  }
+  function saveViewState(path) {
+    path = path || window.location.pathname;
+    var st = viewState[path] || (viewState[path] = { groups: [], artists: [], scroll: 0 });
+    st.groups = [];
+    document.querySelectorAll('details.group[data-group]').forEach(function (sec) {
+      if (sec.open) st.groups.push(sec.getAttribute('data-group'));
+    });
+    st.artists = [];
+    document.querySelectorAll('ul.artist-rows li.artist-row').forEach(function (li) {
+      var btn = li.querySelector('.artist-expand');
+      if (btn && btn.getAttribute('aria-expanded') === 'true') st.artists.push(artistRowKey(li));
+    });
+    st.scroll = window.scrollY || 0;
+    try { window.sessionStorage.setItem(VIEW_KEY, JSON.stringify(viewState)); } catch (e) { /* private mode */ }
+  }
+  function reorderRegistry() {
+    // keep `order` in document order so queue building (playFromList
+    // -> visibleIds) follows the page, not registration history:
+    // expanded artist tracks register after load and would otherwise
+    // sort after every seed track regardless of where they sit.
+    var seen = {};
+    var next = [];
+    document.querySelectorAll('a.t').forEach(function (a) {
+      var id = a.getAttribute('data-id');
+      if (id && tracks[id] && !seen[id]) { seen[id] = true; next.push(id); }
+    });
+    // registry-only ids (detached preload anchors with no row on this
+    // page) stay at the end in their existing order — visibleIds()
+    // only counts connected rows, so they never enter a queue.
+    order.forEach(function (id) { if (!seen[id]) next.push(id); });
+    order.length = 0;
+    Array.prototype.push.apply(order, next);
+  }
+  function wireArtistRows() {
+    document.querySelectorAll('ul.artist-rows li.artist-row').forEach(function (li) {
+      if (li.dataset.expandWired) return;
+      li.dataset.expandWired = '1';
+      var a = li.querySelector(':scope > a');
+      if (!a) return;
+      var head = document.createElement('div');
+      head.className = 'artist-row-head';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'artist-expand';
+      btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-label', 'show tracks by ' + (li.getAttribute('data-artist') || 'this artist'));
+      btn.textContent = '▸';
+      btn.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        expandArtistRow(li);
+      });
+      li.insertBefore(head, a);
+      head.appendChild(btn);
+      head.appendChild(a);
+    });
+  }
+  function expandArtistRow(li) {
+    var btn = li.querySelector('.artist-expand');
+    var artist = li.getAttribute('data-artist') || '';
+    var source = li.getAttribute('data-source') || '';
+    var existing = li.querySelector(':scope > ul.artist-tracks');
+    if (existing) {
+      // collapse: drop the rendered tracks (the registry keeps the
+      // metadata; re-expanding re-renders from it).
+      existing.parentNode.removeChild(existing);
+      if (btn) {
+        btn.setAttribute('aria-expanded', 'false');
+        btn.textContent = '▸';
+        btn.setAttribute('aria-label', 'show tracks by ' + artist);
+      }
+      li.classList.remove('artist-open');
+      saveViewState();
+      return Promise.resolve();
+    }
+    var ul = document.createElement('ul');
+    ul.className = 'tracks artist-tracks';
+    var loading = document.createElement('li');
+    loading.innerHTML = '<span class="sub">loading…</span>';
+    ul.appendChild(loading);
+    li.appendChild(ul);
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'true');
+      btn.textContent = '▾';
+      btn.setAttribute('aria-label', 'hide tracks by ' + artist);
+    }
+    li.classList.add('artist-open');
+    saveViewState();
+    return ensureFullRegistry().then(function () {
+      // the row may have been collapsed or left while loading.
+      if (!ul.isConnected) return;
+      ul.innerHTML = '';
+      var ids = order.filter(function (id) {
+        var t = tracks[id];
+        return t && t.artist === artist && t.source === source;
+      });
+      if (!ids.length) {
+        ul.innerHTML = '<li><span class="sub">no tracks here.</span></li>';
+        return;
+      }
+      ids.forEach(function (id) {
+        ul.appendChild(playlistTrackRow(tracks[id]));
+      });
+      window.__playerRegisterRows(ul);
+      wireTrackList(ul);
+      reorderRegistry();
+      applyPaging(ul);
+      markPlayingRow();
+    }).catch(function () {
+      if (!ul.isConnected) return;
+      ul.innerHTML = '<li><span class="sub">couldn’t load these tracks.</span></li>';
+    });
+  }
+  function restoreViewState(scrollTopIfEmpty) {
+    var path = window.location.pathname;
+    var st = viewState[path];
+    if (!st) {
+      if (scrollTopIfEmpty && window.scrollTo) window.scrollTo(0, 0);
+      return;
+    }
+    var noScroll = window.location.hash === '#queue';
+    (st.groups || []).forEach(function (g) {
+      var sec = document.querySelector('details.group[data-group="' + g + '"]');
+      if (sec) sec.open = true;
+    });
+    var userMoved = false;
+    function onUserScroll() { userMoved = true; }
+    window.addEventListener('wheel', onUserScroll, { passive: true });
+    window.addEventListener('touchmove', onUserScroll, { passive: true });
+    // land close right away (the groups are open now, so the heights
+    // are nearly right), then refine once the artist tracks load.
+    if (!noScroll && typeof st.scroll === 'number' && st.scroll > 0 && window.scrollTo) window.scrollTo(0, st.scroll);
+    var jobs = (st.artists || []).map(function (key) {
+      var parts = key.split(':');
+      var sec = document.querySelector('details.group[data-group="' + parts[0] + '"]');
+      var li = sec ? sec.querySelector('li.artist-row[data-slug="' + parts[1] + '"]') : null;
+      if (!li || li.querySelector(':scope > ul.artist-tracks')) return null;
+      return expandArtistRow(li);
+    }).filter(Boolean);
+    var done = jobs.length ? Promise.all(jobs) : Promise.resolve();
+    done.then(function () {
+      window.removeEventListener('wheel', onUserScroll);
+      window.removeEventListener('touchmove', onUserScroll);
+      if (!userMoved && !noScroll && typeof st.scroll === 'number' && st.scroll > 0 && window.scrollTo) window.scrollTo(0, st.scroll);
+    });
+  }
 
   // ---- audio events --------------------------------------------------------
   audio.addEventListener('loadedmetadata', function () {
@@ -1675,15 +1860,18 @@
   // queue sheet) sits outside #spa-content, so it survives a swap:
   // the audio element is never re-created, the queue array and the
   // counters live on in this closure, and playback continues across
-  // the navigation. what resets: the content itself (groups start
-  // collapsed, as on a fresh load), the filter (cleared + hidden),
-  // any multi-select (cleared — a selection belongs to its page),
-  // the /add polling (torn down, re-started on return), and the
-  // scroll position (top, unless the destination is #queue). what
-  // does not reset: the track, the play position, the queue, the
-  // now-bar, the full-screen player, shuffle/repeat, the tap settings.
-  // a refresh still reloads everything (the player resets, as before)
-  // and the refreshed page is the right page, server-rendered.
+  // the navigation. what resets: the filter (cleared + hidden), any
+  // multi-select (cleared — a selection belongs to its page), and the
+  // /add polling (torn down, re-started on return). what does not
+  // reset: the track, the play position, the queue, the now-bar, the
+  // full-screen player, shuffle/repeat, the tap settings — and the
+  // view itself: open groups, expanded artist rows and the scroll
+  // position are remembered per page (in memory + sessionStorage)
+  // and restored on return, so going to an artist page and back
+  // leaves the home page as it was. a page with no saved state
+  // starts collapsed at the top, as on a fresh load. a refresh still
+  // reloads everything (the player resets, as before) and the
+  // refreshed page is the right page, server-rendered.
   // track pages are NOT spa targets: they carry their own player.js
   // and no shell, so their links fall through to a full load — row
   // taps never navigate there anyway (they play inline).
@@ -1723,16 +1911,24 @@
     document.querySelectorAll('a.t').forEach(registerRow);
     document.querySelectorAll('ul.tracks').forEach(wireTrackList);
     wireGroups();
+    wireArtistRows();
     pageFlatLists();
     refreshPageEls();
     applyFilter();
     markPlayingRow();
     renderFS();
     initPageModule();
+    lastSpaPath = window.location.pathname;
     if (window.location.hash === '#queue') openSheet();
-    else if (window.scrollTo) window.scrollTo(0, 0);
+    restoreViewState(true);
   }
-  function spaNavigate(url, push) {
+  function spaNavigate(url, push, fromPath) {
+    // remember where we were — groups, expanded artists, scroll —
+    // before the swap replaces the content. fromPath is the page
+    // being left; it defaults to the current url, which is right for
+    // link clicks, but popstate has already moved the url by the time
+    // it calls us, so it passes the departing path explicitly.
+    saveViewState(fromPath || window.location.pathname);
     fetch(url).then(function (r) {
       if (!r.ok) throw new Error('fetch failed: ' + r.status);
       return r.text();
@@ -1775,7 +1971,7 @@
     // back/forward: re-fetch the url the bar now shows. a popstate to
     // a non-spa url (back to a track page, which was a full load)
     // reloads it instead.
-    if (isSpaPath(window.location.pathname)) spaNavigate(window.location.href, false);
+    if (isSpaPath(window.location.pathname)) spaNavigate(window.location.href, false, lastSpaPath);
     else window.location.href = window.location.href;
   });
   window.__spa = { navigate: spaNavigate, isSpaPath: isSpaPath, afterSwap: afterSwap };
@@ -1892,6 +2088,12 @@
   // deep link: /#queue opens the queue sheet on load (the nav queue
   // item on pages without the player lands here).
   if (window.location.hash === '#queue') openSheet();
+  // artist rows get their chevrons, and a load with saved view state
+  // (a refresh after opening groups/artists) reopens what was open.
+  // scrollTopIfEmpty is false here: on a full load the browser owns
+  // scroll restoration, so no saved state means leave it alone.
+  wireArtistRows();
+  restoreViewState(false);
   // /listen/<id>/ pages: the queue is just that track, and the
   // full-screen player opens on load — playback itself still needs
   // the tap on the big play button (autoplay needs a gesture).
