@@ -1124,6 +1124,7 @@ def settings_markup():
 <section id="shortcuts">
 <h2>keyboard shortcuts</h2>
 <p class="sub">space or k — play / pause<br>j — previous track<br>l — next track</p>
+<p class="sub">numpad: 5 — play / pause · 4 — previous · 6 — next<br>numpad 0 — stop · * — shuffle · + — repeat</p>
 <p class="sub">shortcuts don't fire while you're typing in a text field.</p>
 </section>
 <section id="oz-login">

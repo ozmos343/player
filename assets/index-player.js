@@ -730,6 +730,19 @@
       lastTime = audio.currentTime;
     }
   }
+  function stopTrack() {
+    // stop is new: there was no stop concept before. pause AND rewind
+    // to the start of the track. currentTime goes first so the pause
+    // event posts the stopped position (0); the position display is
+    // reset directly so it reads 0:00 at once instead of waiting for
+    // the next timeupdate. the pause event flips the play icons.
+    if (!currentId) return;
+    audio.currentTime = 0;
+    lastTime = 0;
+    if (!fsScrubbing && fsSeek) fsSeek.value = 0;
+    if (fsElapsed) fsElapsed.textContent = fmt(0);
+    audio.pause();
+  }
   function toggleShuffle() {
     if (!shuffleOn) {
       if (queue.length < 2) return;
@@ -2165,6 +2178,18 @@
     if (k === ' ' || k === 'k') { ev.preventDefault(); toggle(); }
     else if (k === 'j') { playPrev(); }
     else if (k === 'l') { playNext(); }
+    // numpad binds, by physical key: event.code doesn't change with
+    // numlock, unlike event.key (numpad4 is '4' with numlock on and
+    // 'arrowleft' with it off). same typing/modifier guards as the
+    // letter keys above. 5 play-pause, 4 previous, 6 next, 0 stop,
+    // * shuffle, + repeat.
+    var c = ev.code || '';
+    if (c === 'Numpad5') { toggle(); }
+    else if (c === 'Numpad4') { playPrev(); }
+    else if (c === 'Numpad6') { playNext(); }
+    else if (c === 'Numpad0') { stopTrack(); }
+    else if (c === 'NumpadMultiply') { toggleShuffle(); }
+    else if (c === 'NumpadAdd') { cycleRepeat(); }
   });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) postListen(true);
