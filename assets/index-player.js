@@ -309,12 +309,27 @@
       navigator.mediaSession.setActionHandler('pause', function () { audio.pause(); });
       navigator.mediaSession.setActionHandler('previoustrack', function () { playPrev(); });
       navigator.mediaSession.setActionHandler('nexttrack', function () { playNext(); });
+      // seek: the player has a seek bar (now-bar + full-screen), so a
+      // system seek maps onto it. no seekbackward/seekforward: the
+      // player has no ±10s buttons to map them to.
+      navigator.mediaSession.setActionHandler('seekto', function (details) {
+        if (details && typeof details.seekTime === 'number') {
+          audio.currentTime = details.seekTime;
+          lastTime = audio.currentTime;
+        }
+      });
     } catch (e) { /* best-effort */ }
   }
   function updateMediaSession(t) {
     if (!('mediaSession' in navigator) || !t) return;
     try {
-      navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || 'la.playa' });
+      // artwork: the track's cover when it has one (an /add download),
+      // else the app icon — seed tracks have no cover art. without
+      // artwork the lock screen / control center shows a blank tile.
+      var artwork = t.cover
+        ? [{ src: t.cover }]
+        : [{ src: '/assets/icon-512.png', sizes: '512x512' }];
+      navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || 'la.playa', artwork: artwork });
     } catch (e) {}
   }
   function setPlaybackState() {
