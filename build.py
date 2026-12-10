@@ -795,7 +795,7 @@ ul.tracks li.pg-hidden{display:none}
 #fs .fs-bottom{flex:none;border-top:1px solid var(--cyan);background:var(--pane);padding:12px 16px calc(12px + env(safe-area-inset-bottom));max-width:640px;width:100%;margin:0 auto}
 html.fs-open,html.fs-open body{overflow:hidden}
 #fs-close{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:8px 16px;min-height:44px}
-.fs-art{margin:20px 0;padding:32px 16px;text-align:center;overflow:hidden}
+.fs-art{position:relative;margin:20px 0;padding:32px 16px;text-align:center;overflow:hidden}
 .fs-art img{display:block;max-width:100%;max-height:38vh;margin:0 auto}
 .fs-art span{display:block;font-size:clamp(28px,7vw,44px);color:var(--green);letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:flick 9s infinite}
 #fs h2{border:0;margin:8px 0 4px;font-size:clamp(20px,5vw,28px)}
@@ -819,7 +819,8 @@ html.fs-open,html.fs-open body{overflow:hidden}
 #fs-queue-btn .ic{width:24px;height:24px;display:block}
 #fs-viz{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;z-index:0}
 #fs .fs-top,#fs .fs-mid,#fs .fs-bottom{position:relative;z-index:1}
-#fs.viz-on .fs-mid .fs-art{display:none}
+#fs.viz-on .fs-art #fs-art-img,#fs.viz-on .fs-art #fs-art-title{display:none}
+#fs.viz-on .fs-art{min-height:38vh}
 .fs-top-btns{display:flex;gap:12px;align-items:center}
 #fs-viz-btn{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;cursor:pointer;min-width:48px;min-height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
 #fs-viz-btn:hover{border-color:#00ff66;color:#00ff66}
@@ -1314,10 +1315,9 @@ def player_chrome():
 </div>
 <audio id="player" preload="metadata" crossorigin="anonymous"></audio>
 <div id="fs" hidden role="dialog" aria-label="now playing">
-<iframe id="fs-viz" title="visualizer" aria-hidden="true" tabindex="-1" hidden></iframe>
 <div class="fs-top"><button id="fs-close" type="button">&larr; back</button><span class="fs-top-btns"><button id="fs-viz-btn" type="button" aria-label="toggle visualizer" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><rect x="4" y="10" width="3" height="10"/><rect x="10.5" y="4" width="3" height="16"/><rect x="17" y="8" width="3" height="12"/></svg></button><button id="fs-queue-btn" type="button" aria-label="show queue"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="6" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="6" x2="20" y2="6"/><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="12" x2="20" y2="12"/><circle cx="5" cy="18" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="18" x2="20" y2="18"/></svg></button></span></div>
 <div class="fs-mid">
-<div class="fs-art" aria-hidden="true"><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">la.playa</span></div>
+<div class="fs-art" aria-hidden="true"><iframe id="fs-viz" title="visualizer" aria-hidden="true" tabindex="-1" hidden></iframe><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">la.playa</span></div>
 <h2 id="fs-title">nothing playing</h2>
 <p class="sub" id="fs-artist"></p>
 <p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button> <button id="fs-copy" type="button">copy link</button></p>
