@@ -2576,6 +2576,18 @@
   // re-render the playlists when the section is present. the dataset
   // guards keep a node that survives (the shell filter input) from
   // getting a second listener.
+  // the filter button and the select toggle only make sense where
+  // there is a track list to filter or select. the settings page
+  // has neither, so both hide there — and come back on any other
+  // page. [hidden] is forced to display:none by the global rule in
+  // the stylesheet, so this works despite .menu-btn's display:flex.
+  // called at load and from afterSwap, so it tracks both direct
+  // loads and spa navigation.
+  function applyHeaderForPage() {
+    var onSettings = (window.location.pathname || '').indexOf('/settings/') === 0;
+    if (filterBtn) filterBtn.hidden = onSettings;
+    if (selToggle) selToggle.hidden = onSettings;
+  }
   function refreshPageEls() {
     plSec = document.getElementById('playlists');
     plList = document.getElementById('playlist-list');
@@ -2600,6 +2612,7 @@
     if (plSec) renderPlaylists();
   }
   refreshPageEls();
+  applyHeaderForPage();
   // multi-select bar
   if (selToggle) selToggle.addEventListener('click', function () {
     if (selecting) exitSelect();
@@ -2610,6 +2623,10 @@
   // in the keydown listener below calls this too.)
   function toggleFilter() {
     closeMenus();
+    // the filter button hides on pages with no track list (settings),
+    // and the shortcut / remote command go through here too — so a
+    // hidden button means the filter stays shut there as well.
+    if (filterBtn && filterBtn.hidden) return;
     if (!filterWrap || !filterInput) return;
     if (filterWrap.hidden) {
       filterWrap.hidden = false;
@@ -2812,6 +2829,7 @@
     wireArtistRows();
     pageFlatLists();
     refreshPageEls();
+    applyHeaderForPage();
     applyFilter();
     markPlayingRow();
     renderFS();
