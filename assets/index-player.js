@@ -7,9 +7,10 @@
 // READS them from localstorage. there is no up-next section on browsing
 // pages and no queue list in the full-screen player: the queue lives
 // in a bottom sheet (#qsheet) that is hidden unless engaged — tap the
-// now-bar / its chevron, the nav queue item, or the queue button in
-// the full-screen player. the sheet shows the FULL queue — played
-// tracks stay visible above the current one, clickable to jump back.
+// nav queue item, or the queue button in the full-screen player. the
+// sheet shows the FULL queue — played tracks stay visible above the
+// current one, clickable to jump back. tapping the mini player opens
+// the full-screen player; there is no queue button on the mini player.
 // the <audio> element is the streaming engine (progressive playback,
 // seeking works, fine on ios safari); js owns the controls and the
 // tracking. tapping a track row plays it here instead of opening its
@@ -142,10 +143,10 @@
   var nbPrev = document.getElementById('nb-prev');
   var nbNext = document.getElementById('nb-next');
   var nbTitle = document.getElementById('nb-title');
-  var nbSeek = document.getElementById('nb-seek');
-  var nbElapsed = document.getElementById('nb-elapsed');
-  var nbTotal = document.getElementById('nb-total');
-  var nbQueue = document.getElementById('nb-queue');
+  var nbArtist = document.getElementById('nb-artist');
+  var nbQpos = document.getElementById('nb-qpos');
+  var nbArtImg = document.getElementById('nb-art-img');
+  var nbArtPh = document.getElementById('nb-art-ph');
   var plSec = document.getElementById('playlists');
   var plList = document.getElementById('playlist-list');
   var plEmpty = document.getElementById('pl-empty');
@@ -173,6 +174,7 @@
   var fsShuffle = document.getElementById('fs-shuffle');
   var fsRepeat = document.getElementById('fs-repeat');
   var fsShare = document.getElementById('fs-share');
+  var fsCopy = document.getElementById('fs-copy');
   var fsLyrics = document.getElementById('fs-lyrics');
   var fsLyricsText = document.getElementById('fs-lyrics-text');
   var fsQueueBtn = document.getElementById('fs-queue-btn');
@@ -216,7 +218,6 @@
   var reported = 0;    // seconds already sent to the server
   var logged = false;  // play event sent for this load
   var lastTime = null; // currenttime at the last timeupdate while playing
-  var scrubbing = false;
   var fsScrubbing = false;
   var shuffleOn = false;
   var baseQueue = null; // queue order before shuffle, restored on toggle-off
@@ -232,21 +233,52 @@
     s = Math.max(0, Math.floor(s || 0));
     return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
   }
-  // the full-screen play button is icons, not text: swap the play/pause
-  // svg and the label. the now-bar button stays text.
-  function updateFsPlayIcon() {
-    if (!fsPlay) return;
+  // play/pause is icons in both places now — the now-bar and the
+  // full-screen player — so one shared swap keeps the two in sync;
+  // there is no second state to drift. shuffle/repeat live only in
+  // the full-screen player: the bar is a compact strip and prev /
+  // play / next is all it carries.
+  function updatePlayIcons() {
     var playing = !audio.paused;
-    var icPlay = fsPlay.querySelector('.ic-play');
-    var icPause = fsPlay.querySelector('.ic-pause');
-    if (icPlay) icPlay.hidden = playing;
-    if (icPause) icPause.hidden = !playing;
-    fsPlay.setAttribute('aria-label', playing ? 'pause' : 'play');
+    var icPlay, icPause;
+    if (nbPlay) {
+      icPlay = nbPlay.querySelector('.ic-play');
+      icPause = nbPlay.querySelector('.ic-pause');
+      if (icPlay) icPlay.hidden = playing;
+      if (icPause) icPause.hidden = !playing;
+      nbPlay.setAttribute('aria-label', playing ? 'pause' : 'play');
+    }
+    if (fsPlay) {
+      icPlay = fsPlay.querySelector('.ic-play');
+      icPause = fsPlay.querySelector('.ic-pause');
+      if (icPlay) icPlay.hidden = playing;
+      if (icPause) icPause.hidden = !playing;
+      fsPlay.setAttribute('aria-label', playing ? 'pause' : 'play');
+    }
   }
   function setButtons(state) {
-    var label = state === 'playing' ? 'pause' : 'play';
-    if (nbPlay) nbPlay.textContent = label;
-    updateFsPlayIcon();
+    updatePlayIcons();
+  }
+  // the mini-player art: the track's cover when it has one, the disc
+  // placeholder otherwise — the same rule as the full-screen art panel.
+  function updateNbArt() {
+    var t = currentId && tracks[currentId];
+    if (!nbArtImg && !nbArtPh) return;
+    if (t && t.cover) {
+      if (nbArtImg) { nbArtImg.src = t.cover; nbArtImg.hidden = false; }
+      if (nbArtPh) nbArtPh.hidden = true;
+    } else {
+      if (nbArtImg) { nbArtImg.hidden = true; nbArtImg.removeAttribute('src'); }
+      if (nbArtPh) nbArtPh.hidden = false;
+    }
+  }
+  // queue position chip: current spot / total in the queue (1-based).
+  // hidden when there is no queue to be in.
+  function updateNbQpos() {
+    if (!nbQpos) return;
+    if (queuePos < 0 || !queue || !queue.length) { nbQpos.hidden = true; return; }
+    nbQpos.textContent = (queuePos + 1) + ' / ' + queue.length;
+    nbQpos.hidden = false;
   }
   function toggle() {
     if (!currentId) return;
@@ -396,10 +428,10 @@
     listened = 0; reported = 0; logged = false; lastTime = null;
     audio.src = t.audioUrl;
     audio.load();
-    if (nbTitle) nbTitle.textContent = t.title + ' — ' + t.artist;
-    if (nbTotal) nbTotal.textContent = fmt(t.durationMs / 1000);
-    if (nbSeek) { nbSeek.max = Math.floor(t.durationMs / 1000); nbSeek.value = 0; }
-    if (nbElapsed) nbElapsed.textContent = '0:00';
+    if (nbTitle) nbTitle.textContent = t.title;
+    if (nbArtist) nbArtist.textContent = t.artist;
+    updateNbArt();
+    updateNbQpos();
     if (nowbar) nowbar.hidden = false;
     markPlayingRow();
     updateMediaSession(t);
@@ -562,6 +594,7 @@
       })(i);
     }
     qsList.scrollTop = top;
+    updateNbQpos();
   }
 
   // ---- queue sheet (bottom sheet, hidden unless engaged) -----------------
@@ -619,7 +652,7 @@
       fsSeek.max = t ? Math.floor(t.durationMs / 1000) : 0;
       if (!fsScrubbing) fsSeek.value = audio.currentTime || 0;
     }
-    updateFsPlayIcon();
+    updatePlayIcons();
     if (fsShuffle) {
       fsShuffle.setAttribute('aria-label', shuffleOn ? 'shuffle on' : 'shuffle off');
       fsShuffle.classList.toggle('on', shuffleOn);
@@ -666,10 +699,21 @@
   function openFS() {
     if (!fsEl) return;
     fsEl.hidden = false;
+    // lock the page behind the player: a drag on the overlay must not
+    // scroll content that isn't in view. the lyrics/art panel inside
+    // (.fs-mid) keeps its own scrolling; overscroll-behavior stops it
+    // chaining to the body at the top/bottom. released in closeFS.
+    document.documentElement.classList.add('fs-open');
     renderFS();
   }
   function closeFS() {
     if (fsEl) fsEl.hidden = true;
+    document.documentElement.classList.remove('fs-open');
+    // /listen/<id>/ pages are one song, not the library: closing the
+    // player goes back to the library home instead of revealing the
+    // bare listen page. the pathname check (not a flag) stays right
+    // after in-app navigation away from the listen page.
+    if (window.location.pathname.indexOf('/listen/') === 0) window.location.href = '/';
   }
 
   // ---- share to tacitus · remix on suno --------------------------------
@@ -706,7 +750,9 @@
   function copyLink(id) {
     var t = tracks[id];
     if (!t) return;
-    var url = SITE_ORIGIN + t.href;
+    // the share target is the /listen/<id> page: one song, full-screen
+    // player, no library browsing needed. never the track page.
+    var url = SITE_ORIGIN + '/listen/' + t.id + '/';
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(
         function () { showToast('track link copied'); },
@@ -1282,8 +1328,6 @@
   // ---- audio events --------------------------------------------------------
   audio.addEventListener('loadedmetadata', function () {
     if (audio.duration && isFinite(audio.duration)) {
-      if (nbSeek) nbSeek.max = audio.duration;
-      if (nbTotal) nbTotal.textContent = fmt(audio.duration);
       if (fsSeek) fsSeek.max = audio.duration;
       if (fsTotal) fsTotal.textContent = fmt(audio.duration);
     }
@@ -1298,8 +1342,6 @@
       }
       lastTime = audio.currentTime;
     }
-    if (!scrubbing && nbSeek) nbSeek.value = audio.currentTime;
-    if (nbElapsed) nbElapsed.textContent = fmt(audio.currentTime);
     if (!fsScrubbing && fsSeek) fsSeek.value = audio.currentTime;
     if (fsElapsed) fsElapsed.textContent = fmt(audio.currentTime);
     maybeLogPlay();
@@ -1329,15 +1371,6 @@
   });
 
   // ---- controls --------------------------------------------------------------
-  if (nbSeek) {
-    nbSeek.addEventListener('input', function () {
-      scrubbing = true;
-      audio.currentTime = parseFloat(nbSeek.value) || 0;
-      lastTime = audio.currentTime;
-      if (nbElapsed) nbElapsed.textContent = fmt(audio.currentTime);
-    });
-    nbSeek.addEventListener('change', function () { scrubbing = false; });
-  }
   if (fsSeek) {
     fsSeek.addEventListener('input', function () {
       fsScrubbing = true;
@@ -1356,6 +1389,7 @@
   if (fsShuffle) fsShuffle.addEventListener('click', toggleShuffle);
   if (fsRepeat) fsRepeat.addEventListener('click', cycleRepeat);
   if (fsShare) fsShare.addEventListener('click', function () { if (currentId) shareTrack(currentId); });
+  if (fsCopy) fsCopy.addEventListener('click', function () { if (currentId) copyLink(currentId); });
   if (fsQueueBtn) fsQueueBtn.addEventListener('click', openSheet);
   if (qsClose) qsClose.addEventListener('click', closeSheet);
   if (qsBackdrop) qsBackdrop.addEventListener('click', closeSheet);
@@ -1383,18 +1417,15 @@
     openSheet();
   });
   if (fsClose) fsClose.addEventListener('click', closeFS);
-  // tapping the now-bar (not a button or the seek bar) slides the queue
-  // sheet up; the chevron button does the same. the full-screen player
-  // opens from the sheet, or on tap when the setting says so.
-  if (nbQueue) nbQueue.addEventListener('click', function (ev) {
-    ev.stopPropagation();
-    if (!currentId) return;
-    openSheet();
-  });
+  // tapping the mini player (the art / title / artist area — anything
+  // that isn't a control button) opens the full-screen player. the
+  // queue lives in the full-screen player only: the q button there
+  // opens the sheet. there is no queue button on the mini player and
+  // no tap-destination setting — full-screen is the destination.
   if (nowbar) nowbar.addEventListener('click', function (ev) {
     if (ev.target.closest('button, input, a')) return;
     if (!currentId) return;
-    openSheet();
+    openFS();
   });
   // ---- page elements that live inside #spa-content -------------------
   // the playlists section, the create button and the filter input are
@@ -1734,4 +1765,16 @@
   // deep link: /#queue opens the queue sheet on load (the nav queue
   // item on pages without the player lands here).
   if (window.location.hash === '#queue') openSheet();
+  // /listen/<id>/ pages: the queue is just that track, and the
+  // full-screen player opens on load — playback itself still needs
+  // the tap on the big play button (autoplay needs a gesture).
+  // media session is wired by loadTrack, like any other track.
+  var listenId = window.__listenId || null;
+  if (listenId && tracks[listenId]) {
+    queue = [listenId];
+    queuePos = 0;
+    baseQueue = null;
+    loadTrack(listenId, false);
+    openFS();
+  }
 })();
