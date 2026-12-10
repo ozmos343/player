@@ -1016,12 +1016,16 @@ with open(os.path.join(SRC, "assets/style.css"), "w") as f:
 # ---- shared head -------------------------------------------------------
 # applied before first paint, so a stored font/theme never flashes the
 # default first. plain string (not an f-string) — the braces would break
-# head()'s f-string below.
-APPLY_SCRIPT = """<script>try{var d=document.documentElement;var f=localStorage.getItem('player:font');if(f)d.dataset.font=f;var t=localStorage.getItem('player:theme');if(t)d.dataset.theme=t;var s=localStorage.getItem('player:scheme');if(s)d.dataset.scheme=s;}catch(e){}</script>"""
+# head()'s f-string below. the palette is stored per theme
+# (player:palettes, a theme->palette json map); the script applies
+# the palette for the stored theme, falling back to the legacy
+# player:scheme key (terminal only) when the map has no terminal
+# entry yet. hub/playa have no palette, so no data-palette then.
+APPLY_SCRIPT = """<script>try{var d=document.documentElement;var f=localStorage.getItem('player:font');if(f)d.dataset.font=f;var t=localStorage.getItem('player:theme');if(t)d.dataset.theme=t;var p=localStorage.getItem('player:palettes');var pal='';if(p){try{var m=JSON.parse(p);if(m&&m[t||'hub'])pal=m[t||'hub'];}catch(e){}}if(!pal){var s=localStorage.getItem('player:scheme');if(s&&(t==='terminal'||!t))pal=s;}if(pal)d.dataset.palette=pal;}catch(e){}</script>"""
 
 def head(title, desc, url, og_img):
     return f"""<!doctype html>
-<html lang="en" data-font="gohu" data-theme="hub" data-scheme="solarized-dark">
+<html lang="en" data-font="hack" data-theme="hub">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -1200,16 +1204,16 @@ def settings_markup():
 </section>
 <section id="appearance">
 <h2>font + theme</h2>
-<p class="sub">the font and theme apply everywhere in the player at once, and stick on this device. fonts are self-hosted — no external loads. the symbols font sits behind every other font, so nerd glyphs render in any of them.</p>
+<p class="sub">picking a theme switches to that theme's preferred font; picking a font yourself after that sticks until the next theme change. themes with palettes get a palette picker — the palette is remembered per theme. fonts are self-hosted — no external loads. the symbols font sits behind every other font, so nerd glyphs render in any of them.</p>
 <div class="set-row"><label for="fontSelect">font</label>
 <select id="fontSelect">
+<option value="hack">Hack</option>
 <option value="gohu">GohuFont</option>
 <option value="3270">3270</option>
 <option value="bigblueterm">BigBlueTerm</option>
 <option value="daddytimemono">DaddyTimeMono</option>
 <option value="departuremono">DepartureMono</option>
 <option value="fantasquesansm">FantasqueSansM</option>
-<option value="hack">Hack</option>
 <option value="heavydata">HeavyData</option>
 <option value="hurmit">Hurmit</option>
 <option value="iosevkatermslab">IosevkaTermSlab</option>
@@ -1223,7 +1227,6 @@ def settings_markup():
 <option value="proggyclean">ProggyClean</option>
 <option value="shuretechmono">ShureTechMono</option>
 <option value="terminess">Terminess</option>
-<option value="symbols">Symbols</option>
 <option value="system">System mono</option>
 </select></div>
 <div class="set-row"><label for="themeSelect">theme</label>
@@ -1233,46 +1236,11 @@ def settings_markup():
 <option value="bbs">BBS</option>
 <option value="terminal">Terminal</option>
 </select></div>
-<div class="set-row" id="schemeRow" hidden><label for="schemeSelect">terminal scheme</label>
-<select id="schemeSelect">
-<optgroup label="dark">
-<option value="solarized-dark">Solarized Dark</option>
-<option value="monokai">Monokai</option>
-<option value="dracula">Dracula</option>
-<option value="nord">Nord</option>
-<option value="gruvbox-dark">Gruvbox Dark</option>
-<option value="one-dark">One Dark</option>
-<option value="tokyo-night">Tokyo Night</option>
-<option value="catppuccin-mocha">Catppuccin Mocha</option>
-<option value="catppuccin-macchiato">Catppuccin Macchiato</option>
-<option value="catppuccin-frappe">Catppuccin Frappe</option>
-<option value="everforest-dark">Everforest Dark</option>
-<option value="kanagawa">Kanagawa</option>
-<option value="night-owl">Night Owl</option>
-<option value="ayu-dark">Ayu Dark</option>
-<option value="ayu-mirage">Ayu Mirage</option>
-<option value="rose-pine">Rosé Pine</option>
-<option value="rose-pine-moon">Rosé Pine Moon</option>
-<option value="oxocarbon">Oxocarbon</option>
-<option value="tomorrow-night">Tomorrow Night</option>
-<option value="tomorrow-night-bright">Tomorrow Night Bright</option>
-<option value="tango-dark">Tango Dark</option>
-<option value="ubuntu">Ubuntu</option>
-<option value="afterglow">Afterglow</option>
-<option value="argonaut">Argonaut</option>
-<option value="atom">Atom</option>
-<option value="batman">Batman</option>
-</optgroup>
-<optgroup label="light">
-<option value="solarized-light">Solarized Light</option>
-<option value="gruvbox-light">Gruvbox Light</option>
-<option value="one-light">One Light</option>
-<option value="catppuccin-latte">Catppuccin Latte</option>
-<option value="everforest-light">Everforest Light</option>
-<option value="kanagawa-lotus">Kanagawa Lotus</option>
-<option value="ayu-light">Ayu Light</option>
-<option value="rose-pine-dawn">Rosé Pine Dawn</option>
-</optgroup>
+<div class="set-row" id="paletteRow" hidden><label for="paletteSelect">palette</label>
+<select id="paletteSelect">
+<!-- options are rendered per theme by assets/appearance.js: the 34
+     terminal palettes (dark/light groups) or the 5 bbs palettes.
+     single-palette themes (hub, playa) hide this row entirely. -->
 </select></div>
 </section>
 <section id="oz-login">
