@@ -1260,7 +1260,7 @@ def settings_markup():
 <section id="oz-login">
 <h2>this device is oz</h2>
 <p class="sub" id="oz-status">not logged in as oz — plays from this browser count as a visitor, not as yours.</p>
-<p id="oz-login-form"><input id="oz-passcode" type="password" placeholder="passcode" autocomplete="off" aria-label="oz passcode" /> <button id="oz-login-btn" type="button">log in as oz</button> <span class="sub" id="oz-msg"></span></p>
+<p id="oz-login-form"><input id="oz-passcode" type="password" placeholder="passcode" autocomplete="current-password" aria-label="oz passcode" /> <button id="oz-login-btn" type="button">log in as oz</button> <span class="sub" id="oz-msg"></span></p>
 <p><button id="oz-logout" type="button" hidden>log out</button></p>
 <p class="sub">the passcode is never stored on this device — only the login token is. a new browser isn't oz until the passcode is entered there.</p>
 </section>"""
