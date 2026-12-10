@@ -434,7 +434,7 @@ h1.wordmark{margin:0;font-size:28px}
 .drawer a{display:flex;align-items:center;width:100%;min-height:48px;background:none;border:0;border-radius:8px;color:#d8ffe9;font:inherit;font-size:16px;cursor:pointer;padding:10px 12px;text-align:left;text-decoration:none;transition:background .15s,color .15s}
 .drawer a:hover{background:#131a13;color:#00ff66;text-decoration:none}
 .drawer a:active{background:#0d2b18}
-.menu.dots .drawer{position:absolute;top:calc(100% + 8px);left:auto;right:0;background:#0a0a0a;border:1px solid #00ff66;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.7);z-index:70;min-width:280px;max-width:86vw;padding:8px}
+.menu.dots .drawer{position:absolute;top:calc(100% + 8px);left:auto;right:0;bottom:auto;width:auto;transform:none;background:#0a0a0a;border:1px solid #00ff66;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.7);z-index:70;min-width:280px;max-width:86vw;padding:8px}
 .menu.dots[open ] .drawer{animation:menu-in .18s ease}
 @keyframes menu-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
 .menu.dots .drawer a,.menu.dots .drawer button{display:flex;align-items:center;width:100%;min-height:48px;background:none;border:0;border-radius:8px;color:#d8ffe9;font:inherit;font-size:16px;cursor:pointer;padding:10px 12px;text-align:left;text-decoration:none;transition:background .15s,color .15s}
@@ -543,17 +543,24 @@ ul.queue li.played a.t{color:#9aa79f}
 #add-disk .bar i{display:block;height:100%;background:#00ff66}
 #add-search{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0;max-width:640px}
 #add-search input{flex:1;min-width:200px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit}
-#add-search button,#add-playlist button{background:#00ff66;color:#050505;border:0;font:inherit;font-weight:700;cursor:pointer;padding:10px 16px;min-height:44px}
-#add-playlist{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0;max-width:640px}
-#add-playlist input{flex:1;min-width:200px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:10px 12px;font:inherit}
-#add-results{list-style:none;margin:0;padding:0;max-width:640px}
-#add-results li{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #111}
+#add-search button{background:#00ff66;color:#050505;border:0;font:inherit;font-weight:700;cursor:pointer;padding:10px 16px;min-height:44px}
+#add-results{max-width:640px}
+#add-results .r-sec h3{color:#00e5d0;font-size:16px;margin:24px 0 4px}
+#add-results .r-list{list-style:none;margin:0;padding:0}
+#add-results .r-list li{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #111;cursor:default}
+#add-results .r-list li.sel{background:#0a2418}
 #add-results img{width:96px;height:54px;object-fit:cover;flex:none;border:1px solid #222}
 #add-results .r-meta{flex:1;min-width:0}
 #add-results .r-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #add-results .r-sub{color:#9aa79f;font-size:12px}
-#add-results button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 14px;min-height:44px;flex:none}
-#add-results button:disabled{color:#555;border-color:#333;cursor:default}
+#add-results .r-list button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 14px;min-height:44px;flex:none}
+#add-results .r-list button:disabled{color:#555;border-color:#333;cursor:default}
+#add-results .r-more{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:10px 16px;min-height:44px;margin:12px 0}
+#add-results .r-more:disabled{color:#555;border-color:#333;cursor:default}
+#add-results .r-empty{color:#9aa79f;font-size:14px;padding:8px 0}
+#add-selbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0;max-width:640px;padding:10px 12px;border:1px solid #ff00c8;background:#0a0a0a}
+#add-selbar button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 14px;min-height:44px}
+#add-select-toggle{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 14px;min-height:44px;margin:12px 0}
 #add-queue-list{list-style:none;margin:0;padding:0;max-width:640px}
 #add-queue-list li{padding:8px 0;border-bottom:1px solid #111;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #add-queue-list .st{font-size:12px;padding:1px 8px;border:1px solid #00e5d0;color:#00e5d0;white-space:nowrap}
@@ -845,14 +852,15 @@ sc_rows = "\n".join(
     for a in sc_artists
 )
 sections.append(
-    f'<div id="sc-artists">\n<h2>soundcloud <span class="count">({plural(SC_N)})</span></h2>\n'
-    f'<ul class="artist-rows">\n{sc_rows}\n</ul>\n</div>'
+    f'<details class="group" data-group="soundcloud" id="soundcloud">\n'
+    f'<summary class="ghead">soundcloud <span class="count">({plural(SC_N)})</span></summary>\n'
+    f'<div id="sc-artists">\n<ul class="artist-rows">\n{sc_rows}\n</ul>\n</div>\n</details>'
 )
 
 for label, group, lst in [("suno — v45 originals", "v45-originals", su_v45),
                           ("suno — published", "published", su_pub)]:
     items = "\n".join(
-        track_li(t, t["artist"] + " suno")
+        track_li(t, t["artist"] + " suno", show_artist=True)
         for t in lst
     )
     sections.append(
@@ -935,7 +943,7 @@ for artist, lst in artist_tracks.items():
     slug = artist_slug[artist]
     d = os.path.join(SRC, "artist", slug)
     os.makedirs(d, exist_ok=True)
-    items = "\n".join(track_li(t, artist) for t in lst)
+    items = "\n".join(track_li(t, artist, show_artist=True) for t in lst)
     desc = f"{artist} — {len(lst)} tracks on la.playa."
     page = head(
         f"{artist} | la.playa",
@@ -1014,7 +1022,7 @@ for (a, alb) in album_keys:
     lst = albums[(a, alb)]
     d = os.path.join(SRC, "album", slug)
     os.makedirs(d, exist_ok=True)
-    items = "\n".join(track_li(t, alb + " " + t["artist"]) for t in lst)
+    items = "\n".join(track_li(t, alb + " " + t["artist"], show_artist=True) for t in lst)
     cover = next((t["cover_url"] for t in lst if t.get("cover_url")), None)
     cover_img = f'<img class="album-cover" src="{esc(cover)}" alt="" />' if cover else ""
     desc = f"{alb} — {a}. {len(lst)} tracks on la.playa."
@@ -1111,7 +1119,7 @@ add_html = head("add — la.playa", "search youtube, soundcloud and suno, queue 
 {filter_input()}
 <div id="spa-content">
 <h1>add<span class="accent">_</span></h1>
-<p class="sub">search youtube, soundcloud or suno, tap a result to queue it. the box downloads it in the background, tags it, and it shows up in the library.</p>
+<p class="sub">one box: type to search youtube + soundcloud, or paste a link to download it. suno works by link — paste a suno song, playlist or album url, or a bare clip id.</p>
 <section id="add" data-service="{esc(ADD_SERVICE_URL)}">
 <div id="add-disk"><p class="sub">disk: checking&hellip;</p><div class="bar"><i style="width:0%"></i></div></div>
 <div id="add-pass" hidden>
@@ -1121,16 +1129,18 @@ add_html = head("add — la.playa", "search youtube, soundcloud and suno, queue 
 </div>
 <div id="add-main" hidden>
 <div id="add-search">
-<input id="add-q" type="search" placeholder="search youtube, soundcloud or suno&hellip;" aria-label="search" />
-<select id="add-source" aria-label="source"><option value="youtube">youtube</option><option value="soundcloud">soundcloud</option><option value="suno">suno</option></select>
-<button id="add-go" type="button">search</button>
+<input id="add-q" type="search" placeholder="search, or paste a youtube / soundcloud / suno link&hellip;" aria-label="search or paste a link" />
+<button id="add-go" type="button">go</button>
 </div>
-<div id="add-playlist">
-<input id="add-pl-url" type="url" placeholder="paste a playlist url&hellip;" aria-label="playlist url" />
-<button id="add-pl-go" type="button">queue playlist</button>
+<p class="sub">suno search needs a signed-in session, so suno is link-only — paste the url. text search covers youtube + soundcloud, listed separately.</p>
+<div id="add-selbar" hidden>
+<span id="add-sel-count">0 selected</span>
+<button id="add-sel-queue" type="button">queue selected</button>
+<button id="add-sel-cancel" type="button">cancel</button>
 </div>
+<button id="add-select-toggle" type="button" hidden>select multiple</button>
 <p class="sub" id="add-status"></p>
-<ul id="add-results"></ul>
+<div id="add-results"></div>
 <h2>download queue</h2>
 <ul id="add-queue-list"></ul>
 <p class="sub">the queue is the box's own — it keeps downloading even if you close this page.</p>

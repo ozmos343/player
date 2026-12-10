@@ -1156,6 +1156,10 @@
       else if (!sec || sec.open) applyPaging(ul);
     });
     // artist rows on the index (ul.artist-rows): filter by artist name.
+    // the soundcloud section is a details.group like the rest now, so
+    // the filter opens it on a match and hides it on a miss — the same
+    // as the track groups above. with no query the open state is the
+    // user's own; the filter never forces it.
     document.querySelectorAll('ul.artist-rows').forEach(function (ul) {
       var hit = false;
       ulRows(ul).forEach(function (li) {
@@ -1165,6 +1169,11 @@
       });
       var wrap = ul.closest('#sc-artists');
       if (wrap) wrap.style.display = (!q || hit) ? '' : 'none';
+      var sec = ul.closest('details.group');
+      if (sec) {
+        sec.style.display = (!q || hit) ? '' : 'none';
+        if (q) sec.open = hit;
+      }
     });
   }
   // the filter listener is attached by refreshPageEls (controls section

@@ -32,7 +32,7 @@
 <div id="filter-wrap" hidden><input id="filter" type="search" placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" /></div>
 <div id="spa-content">
 <h1>add<span class="accent">_</span></h1>
-<p class="sub">search youtube, soundcloud or suno, tap a result to queue it. the box downloads it in the background, tags it, and it shows up in the library.</p>
+<p class="sub">one box: type to search youtube + soundcloud, or paste a link to download it. suno works by link — paste a suno song, playlist or album url, or a bare clip id.</p>
 <section id="add" data-service="https://add.casuconsulto.click">
 <div id="add-disk"><p class="sub">disk: checking&hellip;</p><div class="bar"><i style="width:0%"></i></div></div>
 <div id="add-pass" hidden>
@@ -42,16 +42,18 @@
 </div>
 <div id="add-main" hidden>
 <div id="add-search">
-<input id="add-q" type="search" placeholder="search youtube, soundcloud or suno&hellip;" aria-label="search" />
-<select id="add-source" aria-label="source"><option value="youtube">youtube</option><option value="soundcloud">soundcloud</option><option value="suno">suno</option></select>
-<button id="add-go" type="button">search</button>
+<input id="add-q" type="search" placeholder="search, or paste a youtube / soundcloud / suno link&hellip;" aria-label="search or paste a link" />
+<button id="add-go" type="button">go</button>
 </div>
-<div id="add-playlist">
-<input id="add-pl-url" type="url" placeholder="paste a playlist url&hellip;" aria-label="playlist url" />
-<button id="add-pl-go" type="button">queue playlist</button>
+<p class="sub">suno search needs a signed-in session, so suno is link-only — paste the url. text search covers youtube + soundcloud, listed separately.</p>
+<div id="add-selbar" hidden>
+<span id="add-sel-count">0 selected</span>
+<button id="add-sel-queue" type="button">queue selected</button>
+<button id="add-sel-cancel" type="button">cancel</button>
 </div>
+<button id="add-select-toggle" type="button" hidden>select multiple</button>
 <p class="sub" id="add-status"></p>
-<ul id="add-results"></ul>
+<div id="add-results"></div>
 <h2>download queue</h2>
 <ul id="add-queue-list"></ul>
 <p class="sub">the queue is the box's own — it keeps downloading even if you close this page.</p>

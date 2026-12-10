@@ -1,4 +1,5 @@
-// assets/add.js — the /add page: search youtube / soundcloud / suno,
+// assets/add.js — the /add page: one omni-box (type to search youtube
+// + soundcloud, or paste a link to download it — suno is link-only),
 // queue downloads on the tunes-add service (EC2), watch the download
 // queue, live disk space. the service url comes from the page's
 // data-service attribute (baked by build.py from ADD_SERVICE_URL). auth is a
@@ -29,10 +30,12 @@
   var loginBtn = document.getElementById('add-login');
   var mainEl = document.getElementById('add-main');
   var qInput = document.getElementById('add-q');
-  var srcSel = document.getElementById('add-source');
   var goBtn = document.getElementById('add-go');
-  var plUrl = document.getElementById('add-pl-url');
-  var plGo = document.getElementById('add-pl-go');
+  var selBar = document.getElementById('add-selbar');
+  var selCount = document.getElementById('add-sel-count');
+  var selQueueBtn = document.getElementById('add-sel-queue');
+  var selCancelBtn = document.getElementById('add-sel-cancel');
+  var selectToggle = document.getElementById('add-select-toggle');
   var statusEl = document.getElementById('add-status');
   var resultsEl = document.getElementById('add-results');
   var queueEl = document.getElementById('add-queue-list');
@@ -125,137 +128,80 @@
     if (ev.key === 'Enter') loginBtn.click();
   });
 
-  // ---- search -----------------------------------------------------------
+  // ---- omni-box ---------------------------------------------------------
+  // one input, one button. the input decides: a pasted url (or a bare
+  // suno clip id) is queued as a download — the service sorts out the
+  // source from the host. plain text searches youtube AND soundcloud
+  // in parallel and shows the two result lists separately, paged 10
+  // at a time with a load-more button per section. suno is link-only:
+  // suno search is auth-gated (501), so text search never asks suno.
+  var PAGE = 10;
   function looksLikeUrl(q) {
     return /^https?:\/\//i.test(q);
   }
+  function looksLikeSunoId(q) {
+    return /^[0-9a-f-]{36}$/i.test(q);
+  }
+  function inferSource(q) {
+    var u = (q || '').toLowerCase();
+    if (u.indexOf('suno.com') > -1) return 'suno';
+    if (u.indexOf('soundcloud.com') > -1) return 'soundcloud';
+    if (u.indexOf('youtube.com') > -1 || u.indexOf('youtu.be') > -1) return 'youtube';
+    if (looksLikeSunoId(q)) return 'suno';
+    return 'youtube';
+  }
+
+  // per-source search state: the query, how many shown, whether the
+  // last page was full (more to load), the section nodes.
+  var sections = {
+    youtube: { query: '', offset: 0, hasMore: false, loading: false, listEl: null, moreBtn: null },
+    soundcloud: { query: '', offset: 0, hasMore: false, loading: false, listEl: null, moreBtn: null },
+  };
+  // every rendered result, keyed source:id — the multi-select set
+  // points here so a batch queue needs no dom lookup.
+  var rendered = {};
+  // multi-select: a map of key (source:id) -> item. queue-only, never
+  // a playlist — this is for grabbing several results at once.
+  var selectMode = false;
+  var selected = {};
+
+  function selKey(source, id) { return source + ':' + id; }
+
   function doSearch() {
     if (!authed) return;
     var q = (qInput.value || '').trim();
     if (!q) return;
-    var source = srcSel ? srcSel.value : 'youtube';
-    if (looksLikeUrl(q)) {
-      // a pasted url is not a text search: queue it as a song / playlist
-      // / album url (the service sorts out which, and infers the source
-      // from the host). the suno song url lands here too.
-      enqueuePlaylist(q, source);
+    if (looksLikeUrl(q) || looksLikeSunoId(q)) {
+      enqueueUrl(q);
       return;
     }
-    goBtn.disabled = true;
-    setStatus('searching ' + source + '…');
-    resultsEl.innerHTML = '';
-    svc('/api/search?q=' + encodeURIComponent(q) + '&source=' + encodeURIComponent(source))
-      .then(function (r) {
-        if (r.status === 401) { showPass(); throw new Error('auth'); }
-        return r.json().then(function (d) { return { status: r.status, body: d }; });
-      }).then(function (res) {
-        goBtn.disabled = false;
-        if (res.status === 429) {
-          setStatus(source + ' is rate-limiting right now — wait a bit and try again.');
-          return;
-        }
-        if (res.body && res.body.error) {
-          // the service explains itself here: suno search is auth-gated
-          // (paste a url instead), rate limits, and so on. show it
-          // rather than a bare "no results".
-          setStatus(res.body.error);
-          return;
-        }
-        var items = Array.isArray(res.body) ? res.body : ((res.body && res.body.results) || []);
-        if (!items.length) {
-          setStatus('no results for "' + q + '".');
-          return;
-        }
-        setStatus(items.length + ' result' + (items.length === 1 ? '' : 's') + ' — tap one to queue it.');
-        items.forEach(function (it) {
-          var li = document.createElement('li');
-          if (it.thumbnail) {
-            var img = document.createElement('img');
-            img.src = it.thumbnail;
-            img.alt = '';
-            img.loading = 'lazy';
-            li.appendChild(img);
-          }
-          var meta = document.createElement('div');
-          meta.className = 'r-meta';
-          var t = document.createElement('div');
-          t.className = 'r-title';
-          t.textContent = it.title || it.id;
-          var sub = document.createElement('div');
-          sub.className = 'r-sub';
-          sub.textContent = (it.uploader || '') + (it.duration ? ' · ' + fmtDur(it.duration) : '');
-          meta.appendChild(t);
-          meta.appendChild(sub);
-          li.appendChild(meta);
-          var b = document.createElement('button');
-          b.type = 'button';
-          b.textContent = 'queue';
-          b.addEventListener('click', function () { enqueue(it, source, b); });
-          li.appendChild(b);
-          resultsEl.appendChild(li);
-        });
-      }).catch(function (e) {
-        goBtn.disabled = false;
-        if (e && e.message === 'auth') return;
-        setStatus('search failed — the service may be down. try again in a bit.');
-      });
+    doTextSearch(q);
   }
   if (goBtn) goBtn.addEventListener('click', doSearch);
   if (qInput) qInput.addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter') doSearch();
   });
 
-  function enqueue(it, source, btn) {
-    if (!authed) return;
-    btn.disabled = true;
-    btn.textContent = 'queuing…';
+  // ---- pasted url / bare clip id ---------------------------------------
+  // one pasted suno song / playlist / album, soundcloud set, youtube
+  // video / playlist, or a bare suno clip id queues its tracks. the
+  // service answers errors in the body (not a suno url, playlist
+  // lookup failed, ...) — show those instead of a misleading
+  // "queued 0 tracks". the input clears on success and stays on error
+  // so the url can be fixed.
+  function enqueueUrl(q) {
+    var source = inferSource(q);
+    goBtn.disabled = true;
+    setStatus('reading the link…');
     svc('/api/enqueue', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        source: source,
-        id: it.id,
-        title: it.title,
-        url: it.url || it.webpage_url || null,
-      }),
-    }).then(function (r) {
-      if (r.status === 401) { showPass(); throw new Error('auth'); }
-      return r.json();
-    }).then(function (d) {
-      if (d && d.status === 'already') {
-        btn.textContent = 'in library';
-        setStatus('already in the library — not queued again.');
-      } else {
-        btn.textContent = 'queued';
-        setStatus('queued: ' + (it.title || it.id) + ' — watch it below.');
-      }
-      refreshQueue();
-    }).catch(function (e) {
-      if (e && e.message === 'auth') return;
-      btn.disabled = false;
-      btn.textContent = 'queue';
-      setStatus('could not queue it — try again.');
-    });
-  }
-
-  // ---- playlist / pasted url ------------------------------------------
-  // shared by the playlist box and the search box's url detection: one
-  // pasted suno song / playlist / album, soundcloud set, or youtube
-  // playlist url queues its tracks. the service answers errors in the
-  // body (not a suno url, playlist lookup failed, ...) — show those
-  // instead of a misleading "queued 0 tracks".
-  function enqueuePlaylist(url, source) {
-    plGo.disabled = true;
-    setStatus('reading the playlist…');
-    svc('/api/enqueue', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ source: source, playlist_url: url }),
+      body: JSON.stringify({ source: source, playlist_url: q }),
     }).then(function (r) {
       if (r.status === 401) { showPass(); throw new Error('auth'); }
       return r.json().then(function (d) { return { status: r.status, body: d }; });
     }).then(function (res) {
-      plGo.disabled = false;
+      goBtn.disabled = false;
       var d = res.body || {};
       if (d.error) {
         setStatus(d.error);
@@ -266,21 +212,288 @@
         if (n !== 1) msg += ' from the playlist';
         if (skipped) msg += ' (' + skipped + ' already in the library)';
         setStatus(msg + '.');
+        if (qInput) qInput.value = '';
       }
-      plUrl.value = '';
       refreshQueue();
     }).catch(function (e) {
-      plGo.disabled = false;
+      goBtn.disabled = false;
       if (e && e.message === 'auth') return;
-      setStatus('could not read that playlist — check the url.');
+      setStatus('could not read that link — check the url.');
     });
   }
-  if (plGo) plGo.addEventListener('click', function () {
+
+  // ---- text search: youtube + soundcloud, separately -------------------
+  function doTextSearch(q) {
+    goBtn.disabled = true;
+    setStatus('searching youtube + soundcloud…');
+    resultsEl.innerHTML = '';
+    rendered = {};
+    exitSelectMode();
+    var done = 0;
+    var totals = { youtube: 0, soundcloud: 0 };
+    var errors = [];
+    ['youtube', 'soundcloud'].forEach(function (source) {
+      var st = sections[source];
+      st.query = q;
+      st.offset = 0;
+      st.hasMore = false;
+      st.loading = false;
+      fetchSearchPage(source, 0).then(function (res) {
+        done += 1;
+        if (res.error && res.error !== 'auth') { errors.push(source + ': ' + res.error); }
+        else if (!res.error) { totals[source] = res.items.length; }
+        if (done === 2) {
+          goBtn.disabled = false;
+          var parts = [];
+          if (totals.youtube) parts.push(totals.youtube + ' youtube');
+          if (totals.soundcloud) parts.push(totals.soundcloud + ' soundcloud');
+          if (parts.length) {
+            setStatus(parts.join(' · ') + ' — tap one to queue it, or select several.');
+            if (selectToggle) selectToggle.hidden = false;
+          } else {
+            setStatus(errors.length ? errors.join(' — ') : 'no results for "' + q + '".');
+          }
+        }
+      });
+    });
+  }
+
+  // one page of one source's search. returns {items} or {error}.
+  // a full page means there may be more — the load-more button shows
+  // until a short page comes back.
+  function fetchSearchPage(source, offset) {
+    var st = sections[source];
+    st.loading = true;
+    updateMoreBtn(source);
+    return svc('/api/search?q=' + encodeURIComponent(st.query)
+      + '&source=' + encodeURIComponent(source)
+      + '&offset=' + offset + '&limit=' + PAGE)
+      .then(function (r) {
+        if (r.status === 401) { showPass(); throw new Error('auth'); }
+        return r.json().then(function (d) { return { status: r.status, body: d }; });
+      }).then(function (res) {
+        st.loading = false;
+        if (res.status === 429) return { error: 'rate-limited right now — wait a bit and try again.' };
+        if (res.body && res.body.error) return { error: res.body.error };
+        var items = Array.isArray(res.body) ? res.body : ((res.body && res.body.results) || []);
+        renderSearchItems(source, items, offset > 0);
+        st.offset = offset + items.length;
+        st.hasMore = items.length === PAGE;
+        updateMoreBtn(source);
+        return { items: items };
+      }).catch(function (e) {
+        st.loading = false;
+        updateMoreBtn(source);
+        if (e && e.message === 'auth') return { error: 'auth' };
+        return { error: 'search failed — the service may be down.' };
+      });
+  }
+
+  function sectionEls(source) {
+    var st = sections[source];
+    if (st.listEl) return st;
+    var sec = document.createElement('section');
+    sec.className = 'r-sec';
+    var h = document.createElement('h3');
+    h.textContent = source;
+    sec.appendChild(h);
+    var ul = document.createElement('ul');
+    ul.className = 'r-list';
+    sec.appendChild(ul);
+    var more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'r-more';
+    more.textContent = 'load more';
+    more.hidden = true;
+    more.addEventListener('click', function () { loadMore(source); });
+    sec.appendChild(more);
+    resultsEl.appendChild(sec);
+    st.listEl = ul;
+    st.moreBtn = more;
+    return st;
+  }
+
+  function updateMoreBtn(source) {
+    var st = sections[source];
+    if (!st.moreBtn) return;
+    st.moreBtn.hidden = !st.hasMore;
+    st.moreBtn.disabled = !!st.loading;
+    st.moreBtn.textContent = st.loading ? 'loading…' : 'load more';
+  }
+
+  function loadMore(source) {
+    var st = sections[source];
+    if (!st || st.loading || !st.hasMore) return;
+    fetchSearchPage(source, st.offset);
+  }
+
+  function renderSearchItems(source, items, append) {
+    var st = sectionEls(source);
+    if (!append) st.listEl.innerHTML = '';
+    if (!items.length && !append) {
+      var empty = document.createElement('li');
+      empty.className = 'r-empty';
+      empty.textContent = 'no ' + source + ' results.';
+      st.listEl.appendChild(empty);
+      return;
+    }
+    items.forEach(function (it) {
+      var key = selKey(source, it.id);
+      rendered[key] = { source: source, id: it.id, title: it.title || it.id, url: it.url || it.webpage_url || null };
+      var li = document.createElement('li');
+      li.setAttribute('data-key', key);
+      if (selected[key]) li.classList.add('sel');
+      if (it.thumbnail) {
+        var img = document.createElement('img');
+        img.src = it.thumbnail;
+        img.alt = '';
+        img.loading = 'lazy';
+        li.appendChild(img);
+      }
+      var meta = document.createElement('div');
+      meta.className = 'r-meta';
+      var t = document.createElement('div');
+      t.className = 'r-title';
+      t.textContent = it.title || it.id;
+      var sub = document.createElement('div');
+      sub.className = 'r-sub';
+      sub.textContent = (it.uploader || '') + (it.duration ? ' · ' + fmtDur(it.duration) : '');
+      meta.appendChild(t);
+      meta.appendChild(sub);
+      li.appendChild(meta);
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'queue';
+      b.addEventListener('click', function () { enqueue(rendered[key], source, b); });
+      li.appendChild(b);
+      li.addEventListener('click', function (ev) {
+        if (!selectMode) return;
+        if (ev.target.closest('button')) return;
+        toggleSelected(key, li);
+      });
+      st.listEl.appendChild(li);
+    });
+  }
+
+  // ---- enqueue: one result, or a batch from multi-select ---------------
+  // the service takes one job per call; a batch is one call per item.
+  // returns a promise of 'queued' | 'already' | 'failed'.
+  function enqueueItem(it, source) {
+    return svc('/api/enqueue', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source: source,
+        id: it.id,
+        title: it.title,
+        url: it.url || null,
+      }),
+    }).then(function (r) {
+      if (r.status === 401) { showPass(); throw new Error('auth'); }
+      return r.json();
+    }).then(function (d) {
+      if (d && d.status === 'already') return 'already';
+      return 'queued';
+    }).catch(function (e) {
+      if (e && e.message === 'auth') throw e;
+      return 'failed';
+    });
+  }
+
+  function enqueue(it, source, btn) {
     if (!authed) return;
-    var url = (plUrl.value || '').trim();
-    if (!url) return;
-    var source = srcSel ? srcSel.value : 'youtube';
-    enqueuePlaylist(url, source);
+    btn.disabled = true;
+    btn.textContent = 'queuing…';
+    enqueueItem(it, source).then(function (out) {
+      if (out === 'already') {
+        btn.textContent = 'in library';
+        setStatus('already in the library — not queued again.');
+      } else if (out === 'queued') {
+        btn.textContent = 'queued';
+        setStatus('queued: ' + (it.title || it.id) + ' — watch it below.');
+      } else {
+        btn.disabled = false;
+        btn.textContent = 'queue';
+        setStatus('could not queue it — try again.');
+      }
+      refreshQueue();
+    }).catch(function () { /* auth: showPass already ran */ });
+  }
+
+  // ---- multi-select on results -----------------------------------------
+  // queue-only: pick several results across both sections, queue them
+  // all at once. this is deliberately NOT playlist creation — it is
+  // for when oz wants the tracks in the download queue without
+  // building a playlist. per-result queue buttons keep working.
+  function updateSelBar() {
+    var n = Object.keys(selected).length;
+    if (selCount) selCount.textContent = n + ' selected';
+    if (selQueueBtn) selQueueBtn.disabled = n === 0;
+  }
+  function enterSelectMode() {
+    selectMode = true;
+    if (selBar) selBar.hidden = false;
+    if (selectToggle) selectToggle.hidden = true;
+    updateSelBar();
+  }
+  function exitSelectMode() {
+    selectMode = false;
+    selected = {};
+    if (selBar) selBar.hidden = true;
+    if (selectToggle) selectToggle.hidden = !resultsEl.hasChildNodes();
+    Array.prototype.forEach.call(
+      document.querySelectorAll('#add-results .r-list li.sel'),
+      function (li) { li.classList.remove('sel'); });
+    updateSelBar();
+  }
+  function toggleSelected(key, li) {
+    if (selected[key]) {
+      delete selected[key];
+      if (li) li.classList.remove('sel');
+    } else {
+      if (!rendered[key]) return;
+      selected[key] = rendered[key];
+      if (li) li.classList.add('sel');
+    }
+    updateSelBar();
+  }
+  if (selectToggle) selectToggle.addEventListener('click', function () {
+    if (!authed) return;
+    enterSelectMode();
+  });
+  if (selCancelBtn) selCancelBtn.addEventListener('click', function () {
+    exitSelectMode();
+  });
+  if (selQueueBtn) selQueueBtn.addEventListener('click', function () {
+    if (!authed) return;
+    var keys = Object.keys(selected);
+    if (!keys.length) return;
+    selQueueBtn.disabled = true;
+    selQueueBtn.textContent = 'queuing…';
+    setStatus('queuing ' + keys.length + ' track' + (keys.length === 1 ? '' : 's') + '…');
+    Promise.all(keys.map(function (k) {
+      var it = selected[k];
+      return enqueueItem(it, it.source);
+    })).then(function (outs) {
+      var queued = outs.filter(function (o) { return o === 'queued'; }).length;
+      var already = outs.filter(function (o) { return o === 'already'; }).length;
+      var failed = outs.length - queued - already;
+      var msg = 'queued ' + queued + ' track' + (queued === 1 ? '' : 's');
+      if (already) msg += ' (' + already + ' already in the library)';
+      if (failed) msg += ' — ' + failed + ' failed, try them again';
+      setStatus(msg + '.');
+      keys.forEach(function (k) {
+        var btn = resultsEl.querySelector('li[data-key="' + k + '"] button');
+        if (btn) { btn.textContent = 'queued'; btn.disabled = true; }
+      });
+      exitSelectMode();
+      selQueueBtn.textContent = 'queue selected';
+      refreshQueue();
+    }).catch(function () {
+      selQueueBtn.disabled = false;
+      selQueueBtn.textContent = 'queue selected';
+      setStatus('could not queue them — try again.');
+    });
   });
 
   // ---- recently added (live: the build-time list goes stale) ------------
