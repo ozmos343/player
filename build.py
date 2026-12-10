@@ -189,15 +189,22 @@ print(f"add ui: synced from {TUNES_ADD_UI_DIR}")
 
 
 # ---- combined index ----------------------------------------------------
+# seed counts are derived from the loaded data, never literals: the
+# build used to assert 626 / 606 / 71 / 1232 and broke (correctly but
+# confusingly) whenever the seed changed. the counts below are the
+# lengths of the inputs themselves; the asserts that stay are the
+# structural ones (no duplicate ids, every public clip has an mp3).
 music = json.load(open(MUSIC_DATA))
-assert len(music) == 626, len(music)
+SC_SEED_N = len(music)
+assert SC_SEED_N > 0, "no soundcloud seed tracks"
 
 suno_raw = json.load(open(SUNO_DATA))["songs"]
 suno_pub = [s for s in suno_raw if s.get("visibility") == "public"]
-assert len(suno_pub) == 606, len(suno_pub)
+SUNO_PUB_N = len(suno_pub)
+assert SUNO_PUB_N > 0, "no public suno tracks"
 
 suno_files = load_suno_files()
-assert len(suno_files) == 606, len(suno_files)
+assert len(suno_files) == SUNO_PUB_N, len(suno_files)
 
 added = load_added()
 print(f"added: {len(added)} tracks from {ADD_SERVICE_URL} "
@@ -249,7 +256,10 @@ for s in suno_pub:
         "lyrics": suno_lyrics.get(clip),
         "synced_lyrics": None,
     })
-assert v45_n == 71, v45_n
+# v45 count, derived two ways — the loop above and the group split
+# below must agree; that is the check now, not a literal.
+V45_N = v45_n
+print(f"seed: {SC_SEED_N} soundcloud + {SUNO_PUB_N} public suno ({V45_N} v45 originals)")
 
 # added tracks (from /add): youtube gets its own section, suno gets its
 # own "suno — added" section; soundcloud downloads join the soundcloud
@@ -282,7 +292,7 @@ for e in added:
         "lyrics": (e.get("lyrics") or "").strip() or None,
         "synced_lyrics": (e.get("synced_lyrics") or "").strip() or None,
     })
-assert len(tracks) == 1232 + len(added), len(tracks)
+assert len(tracks) == SC_SEED_N + SUNO_PUB_N + len(added), len(tracks)
 
 # counts (dynamic now — the added tracks move the totals).
 SC_N = len([t for t in tracks if t["source"] == "soundcloud"])
@@ -302,6 +312,7 @@ su_v45 = sorted(sorted([t for t in tracks if t.get("suno_group") == "v45-origina
 su_pub = sorted(sorted([t for t in tracks if t.get("suno_group") == "published"],
                        key=lambda t: t["title"].lower()),
                 key=lambda t: t.get("created_at") or "", reverse=True)
+assert V45_N == len(su_v45), (V45_N, len(su_v45))
 yt = sorted([t for t in tracks if t["source"] == "youtube"],
             key=lambda t: t.get("created_at") or "", reverse=True)
 su_added = sorted([t for t in tracks if t["source"] == "suno" and t.get("added")],
