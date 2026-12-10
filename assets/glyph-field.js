@@ -59,8 +59,16 @@
      while the margins, edges and hero keep the full field. Rects are
      recomputed on draw and re-tracked on scroll (refreshQuiet). */
   var QUIET_SEL = (document.currentScript && document.currentScript.getAttribute("data-quiet-sel")) || window.DIRECTION04_QUIET_SEL || ".toolbar, .card, .featured, .stats, .mirror, .rows, .promptline, .lede, .hero-cta, .ascii-div, footer";
-  var MUTE_PROB = 0.22;   /* fill probability multiplier inside a quiet zone */
-  var MUTE_ALPHA = 0.30;  /* glyph alpha multiplier inside a quiet zone */
+  // player adaptation (Dec 10, 2026 — oz caught it on his phone):
+  // on the hub the quiet zones mute the field behind small cards with
+  // lots of open space around them, so the strong muting (0.22/0.30)
+  // reads fine. in the player the library list covers the whole
+  // frame, so the same muting swallowed the field everywhere except
+  // the margins — it looked hidden behind the app pane. weakened to
+  // about half strength over the lists, so the field shows through
+  // the library while the rows stay readable.
+  var MUTE_PROB = 0.55;   /* fill probability multiplier inside a quiet zone */
+  var MUTE_ALPHA = 0.65;  /* glyph alpha multiplier inside a quiet zone */
   var quietRects = [];
   function computeQuiet(){
     quietRects = [];
