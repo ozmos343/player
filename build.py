@@ -39,6 +39,16 @@ AUDIO_HOST = os.environ.get("PLAYER_AUDIO_HOST", "https://audio.casuconsulto.cli
 SITE = os.environ.get("PLAYER_SITE_URL", "https://tunes.casuconsulto.click")  # custom subdomain, oz's call Dec 7 2026
 ADD_SERVICE_URL = os.environ.get("ADD_SERVICE_URL", "https://add.casuconsulto.click")
 ADDED_CACHE = os.path.join(SRC, "added.json")
+
+# the /add interface lives in the tunes-add repo (ui/): the client
+# (add.js) + the page fragment (add.html). build.py syncs both at build
+# time and fails loudly if that checkout is missing — a stale player
+# copy of the interface must never ship. override for local work:
+# TUNES_ADD_UI_DIR.
+TUNES_ADD_UI_DIR = os.environ.get(
+    "TUNES_ADD_UI_DIR",
+    os.path.join(HOME, "workspace/media-downloader/tunes-add-repo/ui"),
+)
 SUNO_DB = os.path.join(HOME, "workspace/suno/ozmos.db")
 
 UUID_RE = re.compile(r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]\.mp3$")
@@ -130,6 +140,51 @@ def load_added():
         seen.add(e["id"])
         out.append(e)
     return out
+
+
+def sync_add_ui():
+    """Sync the /add interface from the tunes-add ui/ checkout.
+
+    Copies ui/add.js to assets/add.js and returns the ui/add.html
+    fragment (between the ADD-INTERFACE markers, stripped so the
+    assembled page matches the old inline build byte for byte). Fails
+    loudly — exit, no files written — if the checkout, either file, or
+    any placeholder is missing, so the build never ships a stale or
+    half-synced /add. Also asserts the synced client still carries the
+    Dec 9 fixes (collectionKind noun, refreshResultsHeader) and the
+    standalone row rule (canPlayInline) — a wrong add.js (e.g. an old
+    copy) must not slip through the sync.
+    """
+    for name in ("add.js", "add.html"):
+        p = os.path.join(TUNES_ADD_UI_DIR, name)
+        if not os.path.exists(p):
+            raise SystemExit(
+                f"tunes-add ui/ missing: {p} not found "
+                f"(checkout at {TUNES_ADD_UI_DIR} — see ui/README.md)")
+    with open(os.path.join(TUNES_ADD_UI_DIR, "add.js")) as f:
+        js = f.read()
+    for marker in ("collectionKind", "refreshResultsHeader", "canPlayInline"):
+        assert marker in js, f"synced add.js is missing {marker} — stale ui/ checkout?"
+    os.makedirs(os.path.join(SRC, "assets"), exist_ok=True)
+    with open(os.path.join(SRC, "assets/add.js"), "w") as f:
+        f.write(js)
+    with open(os.path.join(TUNES_ADD_UI_DIR, "add.html")) as f:
+        template = f.read()
+    begin = "<!-- ADD-INTERFACE-BEGIN -->"
+    end = "<!-- ADD-INTERFACE-END -->"
+    if begin not in template or end not in template:
+        raise SystemExit(f"{TUNES_ADD_UI_DIR}/add.html is missing the ADD-INTERFACE markers")
+    fragment = template.split(begin, 1)[1].split(end, 1)[0]
+    for placeholder in ("{{SERVICE_URL}}", "{{RECENT_COUNT}}", "<!-- ADD-RECENT-ROWS -->"):
+        if placeholder not in fragment:
+            raise SystemExit(f"{TUNES_ADD_UI_DIR}/add.html is missing placeholder {placeholder}")
+    return fragment.strip()
+
+
+# the interface sync runs before anything is read or written: a missing
+# ui/ checkout stops the build here, with the player tree untouched.
+ADD_TEMPLATE = sync_add_ui()
+print(f"add ui: synced from {TUNES_ADD_UI_DIR}")
 
 
 # ---- combined index ----------------------------------------------------
@@ -1097,58 +1152,32 @@ os.makedirs(os.path.join(SRC, "recaps"), exist_ok=True)
 with open(os.path.join(SRC, "recaps/index.html"), "w") as f:
     f.write(recaps_html)
 
-# ---- add page ----------------------------------------------------------
-# search youtube / soundcloud and queue downloads. the page talks to the
-# tunes-add service (assets/add.js); the service url is baked in from
-# the same env var build.py uses to fetch the added list, as a
-# data-service attribute (no inline script). recently added tracks
-# (newest first, cap 50) get inline play through the shared chrome +
-# index-player.js registry, like any track list.
+# ---- add page (from the tunes-add ui/ source) --------------------------
+# the interface fragment comes from ui/add.html (synced above); this
+# block only substitutes the service url, the recent count, and the
+# build-time recently-added rows, then wraps it in the player chrome
+# (head, header/drawer, now-playing bar, index-player.js). the list
+# always renders (even empty) with a stable id: assets/add.js refreshes
+# it live from the service library, so the section never goes stale
+# between builds. the build-time rows stay as the no-js fallback.
+# recently added tracks (newest first, cap 50) get inline play through
+# the shared chrome + index-player.js registry, like any track list.
 recent = sorted([t for t in tracks if t.get("added")],
                 key=lambda t: t.get("created_at") or "", reverse=True)[:50]
 recent_items = "\n".join(track_li(t, t["artist"], show_artist=True) for t in recent)
-# the list always renders (even empty) with a stable id: assets/add.js
-# refreshes it live from the service library, so the section never goes
-# stale between builds. the build-time rows stay as the no-js fallback.
-recent_html = f"""<h2>recently added <span class="count" id="add-recent-count">({plural(len(recent))})</span></h2>
-<ul class="tracks" id="add-recent">
-{recent_items if recent else '<li><span class="sub">nothing added yet — search above and queue a track.</span></li>'}
-</ul>"""
+if not recent:
+    recent_items = '<li><span class="sub">nothing added yet — search above and queue a track.</span></li>'
+add_body = (ADD_TEMPLATE
+            .replace("{{SERVICE_URL}}", esc(ADD_SERVICE_URL))
+            .replace("{{RECENT_COUNT}}", plural(len(recent)))
+            .replace("<!-- ADD-RECENT-ROWS -->", recent_items))
 add_html = head("add — la.playa", "search youtube, soundcloud and suno, queue downloads, grow the library.", SITE + "/add/", OG) + f"""<body>
 {site_header(with_more=True)}
 {filter_input()}
 <div id="spa-content">
 <h1>add<span class="accent">_</span></h1>
 <p class="sub">one box: type to search youtube + soundcloud, or paste a link to download it. suno works by link — paste a suno song, playlist or album url, or a bare clip id.</p>
-<section id="add" data-service="{esc(ADD_SERVICE_URL)}">
-<div id="add-disk"><p class="sub">disk: checking&hellip;</p><div class="bar"><i style="width:0%"></i></div></div>
-<div id="add-pass" hidden>
-<p>this page is gated — the download endpoint runs code on the audio box. enter the passcode once; it stays logged in on this device.</p>
-<p><input id="add-passcode" type="password" placeholder="passcode" aria-label="passcode" autocomplete="current-password" /> <button id="add-login" type="button">unlock</button></p>
-<p class="sub" id="add-pass-err" hidden>wrong passcode.</p>
-</div>
-<div id="add-main" hidden>
-<div id="add-search">
-<input id="add-q" type="search" placeholder="search, or paste a youtube / soundcloud / suno link&hellip;" aria-label="search or paste a link" />
-<button id="add-go" type="button">go</button>
-</div>
-<p class="sub">suno search needs a signed-in session, so suno is link-only — paste the url. text search covers youtube + soundcloud, listed separately.</p>
-<div id="add-selbar" hidden>
-<span id="add-sel-count">0 selected</span>
-<button id="add-sel-queue" type="button">queue selected</button>
-<button id="add-sel-cancel" type="button">cancel</button>
-</div>
-<button id="add-select-toggle" type="button" hidden>select multiple</button>
-<p class="sub" id="add-status"></p>
-<div id="add-results"></div>
-<h2>download queue</h2>
-<ul id="add-queue-list"></ul>
-<p class="sub">the queue is the box's own — it keeps downloading even if you close this page.</p>
-</div>
-</section>
-<main>
-{recent_html}
-</main>
+{add_body}
 </div>
 {player_chrome()}
 </body>
