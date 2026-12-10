@@ -613,7 +613,7 @@ table.stats td.n,table.stats th.n{text-align:right;color:#00e5d0}
 .empty{border:1px dashed #333;padding:24px;margin:24px 0;color:#9aa79f;max-width:640px}
 [hidden]{display:none!important}
 ul.tracks li.playing a.t{color:#00ff66}
-ul.tracks li.playing a.t::before{content:"▶ ";color:#00ff66}
+ul.tracks li.playing::before{content:"▶";color:#00ff66;flex:none}
 .add-btn{background:none;border:1px solid #222;color:#00e5d0;font:inherit;cursor:pointer;padding:0 10px;margin-left:8px;min-height:36px;border-radius:8px}
 .add-btn:hover{border-color:#00ff66;color:#00ff66}
 #playlists{margin:24px 0}
