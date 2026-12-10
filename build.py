@@ -799,6 +799,14 @@ html.fs-open,html.fs-open body{overflow:hidden}
 #fs-queue-btn{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;cursor:pointer;min-width:48px;min-height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
 #fs-queue-btn:hover{border-color:#00ff66;color:#00ff66}
 #fs-queue-btn .ic{width:24px;height:24px;display:block}
+#fs-viz{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;z-index:0}
+#fs .fs-top,#fs .fs-mid,#fs .fs-bottom{position:relative;z-index:1}
+#fs.viz-on .fs-art{display:none}
+.fs-top-btns{display:flex;gap:12px;align-items:center}
+#fs-viz-btn{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;cursor:pointer;min-width:48px;min-height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
+#fs-viz-btn:hover{border-color:#00ff66;color:#00ff66}
+#fs-viz-btn[aria-pressed="true"]{border-color:#00ff66;color:#00ff66}
+#fs-viz-btn .ic{width:24px;height:24px;display:block}
 #fs .fs-bottom .jp-time{margin:0 0 4px}
 /* queue sheet: a bottom sheet, hidden unless engaged. slides up from
    the bottom, sits above the full-screen player so it can open from
@@ -1200,9 +1208,10 @@ def player_chrome():
 <button id="nb-play" type="button" aria-label="play"><svg class="ic ic-play" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg><svg class="ic ic-pause" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" hidden><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></button>
 <button id="nb-next" type="button" aria-label="next"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="5 20 15 12 5 4 5 20"/><rect x="16.5" y="5" width="2.5" height="14"/></svg></button>
 </div>
-<audio id="player" preload="metadata"></audio>
+<audio id="player" preload="metadata" crossorigin="anonymous"></audio>
 <div id="fs" hidden role="dialog" aria-label="now playing">
-<div class="fs-top"><button id="fs-close" type="button">&larr; back</button><button id="fs-queue-btn" type="button" aria-label="show queue"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="6" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="6" x2="20" y2="6"/><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="12" x2="20" y2="12"/><circle cx="5" cy="18" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="18" x2="20" y2="18"/></svg></button></div>
+<iframe id="fs-viz" title="visualizer" aria-hidden="true" tabindex="-1" hidden></iframe>
+<div class="fs-top"><button id="fs-close" type="button">&larr; back</button><span class="fs-top-btns"><button id="fs-viz-btn" type="button" aria-label="toggle visualizer" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><rect x="4" y="10" width="3" height="10"/><rect x="10.5" y="4" width="3" height="16"/><rect x="17" y="8" width="3" height="12"/></svg></button><button id="fs-queue-btn" type="button" aria-label="show queue"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="6" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="6" x2="20" y2="6"/><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="12" x2="20" y2="12"/><circle cx="5" cy="18" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="18" x2="20" y2="18"/></svg></button></span></div>
 <div class="fs-mid">
 <div class="fs-art" aria-hidden="true"><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">la.playa</span></div>
 <h2 id="fs-title">nothing playing</h2>
@@ -1738,7 +1747,7 @@ for t in tracks:
 <h1>{esc(t['title'])}</h1>
 {cover_img}
 <p class="meta"><span class="tag">{esc(src_tag)}</span>{suno_tag} artist <b>{esc(t['artist'])}</b>{album_bit} &middot; duration <b>{dur(t['duration_ms'])}</b> &middot; <a href="{esc(t['permalink_url'])}">{pl_label}</a></p>
-<audio id="player" preload="metadata" src="{esc(t['audio_url'])}"></audio>
+<audio id="player" preload="metadata" crossorigin="anonymous" src="{esc(t['audio_url'])}"></audio>
 <div class="jp">
 <div class="jp-row"><button id="jp-play" type="button">play</button><span class="jp-time"><span id="jp-elapsed">0:00</span> / <span id="jp-total">{dur(t['duration_ms'])}</span></span></div>
 <input id="jp-seek" type="range" min="0" max="{t['duration_ms'] // 1000}" step="1" value="0" aria-label="seek" />
