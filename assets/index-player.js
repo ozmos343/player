@@ -714,6 +714,10 @@
     // bare listen page. the pathname check (not a flag) stays right
     // after in-app navigation away from the listen page.
     if (window.location.pathname.indexOf('/listen/') === 0) window.location.href = '/';
+    // same for /playlist/<id>/ pages: one playlist, not the library.
+    // ('/playlists/' does not match '/playlist/' — the char after
+    // 'playlist' is 's' — so the index is unaffected.)
+    if (window.location.pathname.indexOf('/playlist/') === 0) window.location.href = '/';
   }
 
   // ---- share to tacitus · remix on suno --------------------------------
@@ -756,6 +760,19 @@
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(
         function () { showToast('track link copied'); },
+        function () { showToast('copy failed'); }
+      );
+    } else {
+      showToast('copy not available here');
+    }
+  }
+  function copyPlaylistLink(id) {
+    // the share target is the /playlist/<id> page: the playlist,
+    // full-screen player, no library browsing needed.
+    var url = SITE_ORIGIN + '/playlist/' + id + '/';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(
+        function () { showToast('playlist link copied'); },
         function () { showToast('copy failed'); }
       );
     } else {
@@ -846,13 +863,20 @@
       if (plEmpty) plEmpty.style.display = lists.length ? 'none' : '';
       lists.forEach(function (p) {
         var li = document.createElement('li');
-        var name = document.createElement('span');
+        // the name is a link to the share page, so the row opens
+        // exactly what a recipient sees.
+        var name = document.createElement('a');
         name.className = 'pl-name';
+        name.href = '/playlist/' + p.id + '/';
         name.textContent = p.name + ' (' + p.track_count + ' track' + (p.track_count === 1 ? '' : 's') + ')';
         var playBtn = document.createElement('button');
         playBtn.type = 'button';
         playBtn.textContent = 'play';
         playBtn.addEventListener('click', function () { playPlaylist(p.id); });
+        var copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.textContent = 'copy link';
+        copyBtn.addEventListener('click', function () { copyPlaylistLink(p.id); });
         var delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.textContent = 'delete';
@@ -877,6 +901,7 @@
         });
         li.appendChild(name);
         li.appendChild(playBtn);
+        li.appendChild(copyBtn);
         li.appendChild(delBtn);
         // the playlist's tracks, behind an expander — loaded once, on
         // first open, from the playlist detail + the full registry.
@@ -926,6 +951,75 @@
       baseQueue = null;
       shuffleOn = false;
       loadTrack(queue[0], true);
+    });
+  }
+  // ---- shared playlist page ------------------------------------------
+  // /playlist/<id>/ is one static shell (build.py); the playlist itself
+  // lives on the server, so the id comes from the pathname (or null
+  // for the bare /playlist/ url) and the playlist loads by fetch.
+  // unknown ids and deleted playlists show a clean "playlist not
+  // found" state, never a broken player. an empty playlist shows its
+  // name and no player. playback still needs the tap on the big play
+  // button (autoplay needs a gesture); media session is wired by
+  // loadTrack, like any other track.
+  var PL_SHARE_ID_RE = /^pl_[a-z0-9]+$/;
+  function initPlaylistShare(id) {
+    var nameEl = document.getElementById('pl-share-name');
+    var metaEl = document.getElementById('pl-share-meta');
+    var copyBtn = document.getElementById('pl-share-copy');
+    var listEl = document.getElementById('pl-share-list');
+    function notFound() {
+      if (nameEl) nameEl.textContent = 'playlist not found';
+      if (metaEl) metaEl.textContent = 'no playlist with this id — it may have been deleted.';
+      if (copyBtn) copyBtn.hidden = true;
+    }
+    if (!id) {
+      if (nameEl) nameEl.textContent = 'playlists';
+      if (metaEl) metaEl.textContent = 'pick one from the list.';
+      if (copyBtn) copyBtn.hidden = true;
+      return;
+    }
+    if (!PL_SHARE_ID_RE.test(id)) { notFound(); return; }
+    if (copyBtn) copyBtn.addEventListener('click', function () {
+      // the label flips to 'copied', like the copy link button on
+      // track pages (assets/player.js).
+      var reset = function (label) {
+        setTimeout(function () { copyBtn.textContent = 'copy link'; }, 2000);
+        copyBtn.textContent = label;
+      };
+      var url = SITE_ORIGIN + '/playlist/' + id + '/';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(
+          function () { reset('copied'); },
+          function () { reset('copy failed'); }
+        );
+      } else {
+        reset('copy not available');
+      }
+    });
+    // the share page has no track list at load, so the registry is
+    // empty until the full library loads — same as /playlists/.
+    ensureFullRegistry().then(function () {
+      api('/api/player/playlist?id=' + encodeURIComponent(id)).then(function (d) {
+        var pl = (d && d.playlist) || null;
+        if (!pl) { notFound(); return; }
+        if (nameEl) nameEl.textContent = pl.name || 'playlist';
+        document.title = (pl.name || 'playlist') + ' | la.playa';
+        var ids = (pl.tracks || []).filter(function (tid) { return tracks[tid]; });
+        if (metaEl) metaEl.textContent = ids.length + ' track' + (ids.length === 1 ? '' : 's');
+        if (!ids.length) return; // empty playlist: name and no player.
+        if (listEl) {
+          ids.forEach(function (tid) { listEl.appendChild(playlistTrackRow(tracks[tid])); });
+          window.__playerRegisterRows(listEl);
+          wireTrackList(listEl);
+          applyPaging(listEl);
+        }
+        queue = ids.slice();
+        queuePos = 0;
+        baseQueue = null;
+        loadTrack(queue[0], false);
+        openFS();
+      }).catch(function () { notFound(); });
     });
   }
   function createPlaylist(name, done) {
@@ -1777,4 +1871,11 @@
     loadTrack(listenId, false);
     openFS();
   }
+  // /playlist/<id>/ pages: the queue is the playlist's tracks, and the
+  // full-screen player opens on load. the id comes from the pathname;
+  // the playlist loads by fetch (see initPlaylistShare). the bare
+  // /playlist/ url gets the pick-one state instead.
+  var playlistShareMatch = window.location.pathname.match(/^\/playlist\/([^/]+)\/?$/);
+  if (playlistShareMatch) initPlaylistShare(playlistShareMatch[1]);
+  else if (/^\/playlist\/?$/.test(window.location.pathname)) initPlaylistShare(null);
 })();
