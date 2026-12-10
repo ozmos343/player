@@ -2406,7 +2406,7 @@
 
   // ---- remote control: the laplaya channel ---------------------------
   // a postMessage listener so an external page (e.g. a phone remote)
-  // can drive this player. this REPLACES the old demo-command channel
+  // can drive this player. this REPLACES the old demo channel
   // (phone -> projector -> this demo), which was never used — deleted
   // Dec 10, 2026, and its track-page twin in assets/player.js went
   // with it. nothing else references the old channel.
