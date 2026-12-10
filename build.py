@@ -597,9 +597,9 @@ with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
     f.write("module.exports = " + json.dumps(meta) + ";\n")
 
 # ---- css ---------------------------------------------------------------
-CSS = """:root{--bg:#050505;--pane:#0b0b0a;--pane2:#0e0e0c;--row:#111010;--line:#26261f;--line-strong:#333330;--dim:#565551;--text:#eceade;--muted:#a3a294;--green:#00ff66;--amber:#e8a020;--pink:#ff00c8;--cyan:#00e5d0;--red:#ff2a00;--tint:#131a13;--tint2:#0d2b18;--on-green:#04140a;--on-cyan:#04140a;--on-pink:#04140a;--mono:'Hack','Symbols Nerd Font Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+CSS = """:root{--bg:#050505;--pane:#0b0b0a;--pane2:#0e0e0c;--row:#111010;--line:#26261f;--line-strong:#333330;--dim:#565551;--text:#eceade;--muted:#a3a294;--green:#00ff66;--amber:#e8a020;--pink:#ff00c8;--cyan:#00e5d0;--red:#ff2a00;--tint:#131a13;--tint2:#0d2b18;--on-green:#04140a;--on-cyan:#04140a;--on-pink:#04140a;--mono:'GohuFont','Symbols Nerd Font Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 /* theme vars: the base :root above holds the hub defaults (the global
-   default, hub's preferred font hack). :root[data-theme] rules in
+   default, hub's preferred font gohu). :root[data-theme] rules in
    assets/themes.css override the colors per theme and per palette;
    :root[data-font] rules in assets/fonts.css swap --mono. the
    reskin layer lives in assets/themes-language.css (linked after
@@ -1028,7 +1028,7 @@ APPLY_SCRIPT = """<script>try{var d=document.documentElement;var f=localStorage.
 
 def head(title, desc, url, og_img):
     return f"""<!doctype html>
-<html lang="en" data-font="hack" data-theme="hub">
+<html lang="en" data-font="gohu" data-theme="hub">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -1211,8 +1211,8 @@ def settings_markup():
 <p class="sub">picking a theme switches to that theme's preferred font; picking a font yourself after that sticks until the next theme change. themes with palettes get a palette picker — the palette is remembered per theme. fonts are self-hosted — no external loads. the symbols font sits behind every other font, so nerd glyphs render in any of them.</p>
 <div class="set-row"><label for="fontSelect">font</label>
 <select id="fontSelect">
-<option value="hack">Hack</option>
 <option value="gohu">GohuFont</option>
+<option value="hack">Hack</option>
 <option value="3270">3270</option>
 <option value="bigblueterm">BigBlueTerm</option>
 <option value="daddytimemono">DaddyTimeMono</option>

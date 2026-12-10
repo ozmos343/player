@@ -19,7 +19,7 @@ ROOT = os.path.dirname(HERE)
 # rest. symbols is NOT selectable (fallback-only, never in the
 # picker) but keeps its @font-face below — the stacks reference it,
 # so the face must exist for nerd glyphs to render.
-FONTS = ["hack", "gohu", "3270", "bigblueterm", "daddytimemono",
+FONTS = ["gohu", "hack", "3270", "bigblueterm", "daddytimemono",
          "departuremono", "fantasquesansm", "heavydata", "hurmit",
          "iosevkatermslab", "lekton", "monofur", "monoid", "mononoki",
          "mplus", "opendyslexic", "profont", "proggyclean",

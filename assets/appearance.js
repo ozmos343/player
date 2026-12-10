@@ -14,7 +14,7 @@
 // theme->palette map), so returning to a theme restores its palette.
 // player:scheme is the legacy single key (terminal only); it is read
 // once to seed the map and never written again.
-// the defaults are the global ones: hub theme, hack font (hub's
+// the defaults are the global ones: hub theme, gohu font (hub's
 // preferred font). symbols is fallback-only: it sits behind every
 // font in the stack so nerd glyphs render, but it is not a
 // selectable font and is not in FONTS.
@@ -23,17 +23,17 @@
   var THEME_KEY = 'player:theme';
   var PALETTES_KEY = 'player:palettes';
   var SCHEME_KEY = 'player:scheme'; // legacy, terminal only, read once
-  var FONT_DEFAULT = 'hack';
+  var FONT_DEFAULT = 'gohu';
   var THEME_DEFAULT = 'hub';
-  var FONTS = ['hack', 'gohu', '3270', 'bigblueterm', 'daddytimemono', 'departuremono', 'fantasquesansm', 'heavydata', 'hurmit', 'iosevkatermslab', 'lekton', 'monofur', 'monoid', 'mononoki', 'mplus', 'opendyslexic', 'profont', 'proggyclean', 'shuretechmono', 'terminess', 'system'];
+  var FONTS = ['gohu', 'hack', '3270', 'bigblueterm', 'daddytimemono', 'departuremono', 'fantasquesansm', 'heavydata', 'hurmit', 'iosevkatermslab', 'lekton', 'monofur', 'monoid', 'mononoki', 'mplus', 'opendyslexic', 'profont', 'proggyclean', 'shuretechmono', 'terminess', 'system'];
   var THEMES = ['hub', 'playa', 'bbs', 'terminal'];
   // preferred font per theme — the font a theme switch follows to.
-  // hub -> hack: the hub's type is a clean modern mono (ibm plex mono
-  // on the hub) and hack is the closest self-hosted match. playa ->
-  // gohu: the player's current look is a pixel phosphor font. bbs ->
-  // bigblueterm: ibm vga 437 glyphs, the authentic bbs font. terminal
-  // -> terminess: terminus, the classic terminal font.
-  var THEME_FONTS = { hub: 'hack', playa: 'gohu', bbs: 'bigblueterm', terminal: 'terminess' };
+  // confirmed by oz, Dec 10: hub -> gohu, playa -> gohu, bbs ->
+  // bigblueterm ("bigterm feels more appropriate for bbs"),
+  // terminal -> mononoki. playa keeps the player's current look,
+  // whose default is already gohufont. 3270 stays selectable, just
+  // not any theme's preferred font.
+  var THEME_FONTS = { hub: 'gohu', playa: 'gohu', bbs: 'bigblueterm', terminal: 'mononoki' };
   // palettes per theme: slug, label, group (for the terminal optgroups).
   // terminal: the 34 iterm2 schemes (palettes in tools/schemes.json).
   // bbs: five classics — navy (the current bbs palette, default),
