@@ -560,10 +560,11 @@ ul.tracks li.pg-hidden{display:none}
    info + art in the middle (scrolls), controls anchored to the bottom
    and always visible. the queue is NOT listed here: it lives in the
    slide-up sheet, opened from the queue button in the bottom bar. */
-#fs{position:fixed;inset:0;background:#050505;z-index:80;display:flex;flex-direction:column}
+#fs{position:fixed;inset:0;background:#050505;z-index:80;display:flex;flex-direction:column;overscroll-behavior:contain}
 #fs .fs-top{padding:calc(16px + env(safe-area-inset-top)) 16px 0;max-width:640px;width:100%;margin:0 auto}
-#fs .fs-mid{flex:1;overflow-y:auto;padding:0 16px;max-width:640px;width:100%;margin:0 auto}
+#fs .fs-mid{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 16px;max-width:640px;width:100%;margin:0 auto}
 #fs .fs-bottom{flex:none;border-top:1px solid #00e5d0;background:#0a0a0a;padding:12px 16px calc(12px + env(safe-area-inset-bottom));max-width:640px;width:100%;margin:0 auto}
+html.fs-open,html.fs-open body{overflow:hidden}
 #fs-close{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 16px;min-height:44px}
 .fs-art{border:1px solid #00ff66;margin:20px 0;padding:32px 16px;text-align:center;overflow:hidden}
 .fs-art img{display:block;max-width:100%;max-height:38vh;margin:0 auto}

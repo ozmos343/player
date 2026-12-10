@@ -697,10 +697,16 @@
   function openFS() {
     if (!fsEl) return;
     fsEl.hidden = false;
+    // lock the page behind the player: a drag on the overlay must not
+    // scroll content that isn't in view. the lyrics/art panel inside
+    // (.fs-mid) keeps its own scrolling; overscroll-behavior stops it
+    // chaining to the body at the top/bottom. released in closeFS.
+    document.documentElement.classList.add('fs-open');
     renderFS();
   }
   function closeFS() {
     if (fsEl) fsEl.hidden = true;
+    document.documentElement.classList.remove('fs-open');
   }
 
   // ---- share to tacitus · remix on suno --------------------------------
