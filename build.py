@@ -690,6 +690,7 @@ h1.wordmark{margin:0;font-size:28px}
 .menu-btn{flex:none;cursor:pointer;color:#00e5d0;font-size:22px;line-height:1;min-width:48px;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid #00e5d0;border-radius:10px;background:#0a0a0a;padding:0 10px;transition:border-color .15s,color .15s,background .15s;-webkit-tap-highlight-color:transparent}
 .menu-btn:hover{border-color:#00ff66;color:#00ff66}
 .menu-btn:active{background:#131a13}
+#filter-btn .ic{width:24px;height:24px;display:block}
 .drawer{position:fixed;top:0;left:0;bottom:0;width:min(320px,86vw);background:#0a0a0a;border-right:1px solid #00ff66;box-shadow:12px 0 32px rgba(0,0,0,.7);z-index:70;padding:8px;transform:translateX(-105%);transition:transform .25s ease;overflow-y:auto}
 #nav-toggle:checked ~ .drawer{transform:translateX(0)}
 .drawer-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:69;opacity:0;pointer-events:none;transition:opacity .25s ease}
@@ -1080,7 +1081,7 @@ for a, alb in album_keys:
 # ---- shared header -----------------------------------------------------
 # hamburger side drawer (all music-browsing nav: library, files,
 # artists, albums, queue, recaps, add, playlists) + la.playa wordmark
-# + optional 3-dot menu (filter, select all, settings). the drawer is
+# + optional filter button and 3-dot menu (select all, settings). the drawer is
 # a checkbox-driven side panel with plain links, so it works with no
 # javascript; the queue item points at /#queue: on pages with the
 # player it opens the queue sheet in place (index-player.js intercepts
@@ -1089,8 +1090,9 @@ for a, alb in album_keys:
 # it is a plain link and the page has its own h1 below.
 def site_header(with_more=False, wordmark_h1=False):
     wm = '<h1 class="wordmark"><a href="/">la.playa</a></h1>' if wordmark_h1 else '<a class="wordmark" href="/">la.playa</a>'
-    more = ('<details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary>'
-            '<div class="drawer"><button id="more-filter" type="button">filter</button>'
+    more = ('<button id="filter-btn" class="menu-btn" type="button" aria-label="filter"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>'
+            '<details class="menu dots" id="more-menu"><summary aria-label="more options">&#8942;</summary>'
+            '<div class="drawer">'
             '<button id="more-select" type="button">select all</button>'
             '<a href="/settings/">settings</a></div></details>') if with_more else ''
     return (f'<header class="topbar">'
@@ -1107,7 +1109,7 @@ def site_header(with_more=False, wordmark_h1=False):
 
 
 def filter_input():
-    # hidden until the 3-dot menu's filter item reveals it (index-player.js).
+    # hidden until the header filter button reveals it (index-player.js).
     return ('<div id="filter-wrap" hidden><input id="filter" type="search" '
             'placeholder="filter tracks / artists &hellip;" aria-label="filter tracks" /></div>')
 
