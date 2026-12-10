@@ -430,28 +430,27 @@ ul.tracks li a.t:hover{color:#00ff66}
 .meta b{color:#d8ffe9}
 .tag{display:inline-block;border:1px solid #ff00c8;color:#ff00c8;padding:1px 8px;font-size:12px;margin-right:8px}
 .tag.cyan{border-color:#00e5d0;color:#00e5d0}
-#nowbar{position:fixed;left:0;right:0;bottom:0;background:#0a0a0a;border-top:1px solid #00e5d0;border-radius:14px 14px 0 0;box-shadow:0 -8px 28px rgba(0,0,0,.65);padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:flex;gap:16px;align-items:center;z-index:60}
-#nowbar .np-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d8ffe9}
-#nowbar button{background:#00ff66;color:#050505;border:0;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer;min-height:48px;border-radius:8px}
-#nowbar button:hover{background:#00e5d0}
-#nowbar #nb-prev,#nowbar #nb-next{background:transparent;color:#00e5d0;min-width:48px;min-height:48px;padding:6px;display:flex;align-items:center;justify-content:center}
-#nowbar #nb-prev:hover,#nowbar #nb-next:hover{color:#00ff66;background:transparent}
-#nowbar #nb-play{background:#00ff66;color:#050505;min-width:52px;min-height:52px;padding:6px;display:flex;align-items:center;justify-content:center}
-#nowbar #nb-play:hover{background:#00e5d0;color:#050505}
-#nowbar #nb-prev .ic,#nowbar #nb-next .ic{width:24px;height:24px;display:block}
-#nowbar #nb-play .ic{width:28px;height:28px;display:block}
+#nowbar{position:fixed;left:0;right:0;bottom:0;background:#0a0a0a;border-top:1px solid #00e5d0;border-radius:14px 14px 0 0;box-shadow:0 -8px 28px rgba(0,0,0,.65);padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:center;z-index:60}
+#nowbar .np-art{flex:none;width:56px;height:56px;border-radius:10px;overflow:hidden}
+#nowbar .np-art img{width:100%;height:100%;object-fit:cover;display:block}
+#nowbar .np-art .np-art-ph{width:100%;height:100%;display:block}
+#nowbar .np-art .np-art-ph[hidden]{display:none}
+#nowbar .np-info{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px}
+#nowbar .np-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d8ffe9;font-size:17px}
+#nowbar .np-sub{display:flex;gap:8px;align-items:center;min-width:0;color:#9aa79f;font-size:14px}
+#nowbar .np-artist{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#nowbar .np-qpos{flex:none;background:#262626;color:#d8ffe9;border-radius:6px;padding:2px 8px;font-size:13px;white-space:nowrap}
+#nowbar button{background:transparent;color:#d8ffe9;border:0;cursor:pointer;min-width:48px;min-height:48px;padding:6px;display:flex;align-items:center;justify-content:center}
+#nowbar button:hover{color:#00ff66}
+#nowbar button .ic{width:28px;height:28px;display:block}
+#nowbar #nb-play .ic{width:36px;height:36px}
 #nowbar #nb-play .ic[hidden]{display:none}
-#nowbar a{color:#00e5d0}
 select,input[type=number]{background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:8px 10px;font:inherit}
 table.stats{border-collapse:collapse;margin:16px 0;max-width:640px;width:100%}
 table.stats td,table.stats th{border-bottom:1px solid #222;padding:6px 8px;text-align:left}
 table.stats td.n,table.stats th.n{text-align:right;color:#00e5d0}
 .empty{border:1px dashed #333;padding:24px;margin:24px 0;color:#9aa79f;max-width:640px}
 [hidden]{display:none!important}
-#nowbar{flex-wrap:wrap;row-gap:8px}
-#nowbar .jp-seek{flex:1 1 100%;max-width:none;margin:0}
-#nowbar .jp-time{color:#9aa79f;white-space:nowrap}
-#nowbar .np-title a{color:#d8ffe9}
 ul.tracks li.playing a.t{color:#00ff66}
 ul.tracks li.playing a.t::before{content:"▶ ";color:#00ff66}
 .add-btn{background:none;border:1px solid #222;color:#00e5d0;font:inherit;cursor:pointer;padding:0 10px;margin-left:8px;min-height:36px;border-radius:8px}
@@ -592,7 +591,6 @@ ul.tracks li.pg-hidden{display:none}
 #qs-open-player{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 14px;min-height:44px}
 #qs-open-player:hover{border-color:#00ff66;color:#00ff66}
 #qs-list{flex:1;overflow-y:auto;max-width:640px;width:100%;margin:0 auto;padding:0 16px 16px}
-#nowbar button#nb-queue{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0}
 /* queue rows: the same table as the track lists */
 ul.queue{list-style:none;margin:0;padding:0}
 ul.queue li{display:flex;align-items:center;gap:8px;padding:12px 4px;border-bottom:1px solid #111;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -868,20 +866,20 @@ def settings_markup():
 # per-page scripts (add / settings / recaps) load here too, once, and
 # re-init through their window.__spa* hooks after a content swap.
 # the queue is a bottom sheet (#qsheet), hidden by default and revealed
-# only when engaged — tap the now-bar / its chevron, the nav queue item,
-# or the queue button in the full-screen player. it is never on screen
-# uninvited: no inline queue list in the full-screen player, no queue
-# section on browsing pages. a separate page would stop playback and
-# lose the in-memory queue, so the sheet is an overlay like the player.
+# only when engaged — tap the nav queue item, or the queue button in
+# the full-screen player. tapping the mini player opens the
+# full-screen player instead; the queue lives there only. it is never
+# on screen uninvited: no inline queue list in the full-screen player,
+# no queue section on browsing pages. a separate page would stop
+# playback and lose the in-memory queue, so the sheet is an overlay
+# like the player.
 def player_chrome():
     return f"""<div id="nowbar" hidden>
+<span class="np-art" id="nb-art"><img id="nb-art-img" alt="" hidden><svg class="np-art-ph" id="nb-art-ph" viewBox="0 0 64 64" aria-hidden="true"><rect x="1.5" y="1.5" width="61" height="61" rx="12" fill="#222" stroke="#3a3a3a"/><circle cx="27" cy="31" r="14" fill="#5a5a5a"/><circle cx="27" cy="31" r="5" fill="#222"/><rect x="43" y="16" width="3" height="24" fill="#9a9a9a"/><path d="M46 16l9 4-9 4z" fill="#9a9a9a"/><ellipse cx="40" cy="42" rx="5.5" ry="4.5" fill="#9a9a9a"/></svg></span>
+<span class="np-info" id="nb-info"><span class="np-title" id="nb-title">nothing playing</span><span class="np-sub"><span class="np-artist" id="nb-artist"></span><span class="np-qpos" id="nb-qpos" hidden></span></span></span>
 <button id="nb-prev" type="button" aria-label="previous"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="5" width="2.5" height="14"/></svg></button>
 <button id="nb-play" type="button" aria-label="play"><svg class="ic ic-play" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg><svg class="ic ic-pause" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" hidden><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></button>
 <button id="nb-next" type="button" aria-label="next"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="5 20 15 12 5 4 5 20"/><rect x="16.5" y="5" width="2.5" height="14"/></svg></button>
-<span class="np-title" id="nb-title">nothing playing</span>
-<span class="jp-time"><span id="nb-elapsed">0:00</span> / <span id="nb-total">0:00</span></span>
-<input id="nb-seek" class="jp-seek" type="range" min="0" max="0" step="1" value="0" aria-label="seek" />
-<button id="nb-queue" type="button" aria-label="show queue">&uarr;</button>
 </div>
 <audio id="player" preload="metadata"></audio>
 <div id="fs" hidden role="dialog" aria-label="now playing">

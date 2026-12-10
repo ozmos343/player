@@ -142,10 +142,10 @@
   var nbPrev = document.getElementById('nb-prev');
   var nbNext = document.getElementById('nb-next');
   var nbTitle = document.getElementById('nb-title');
-  var nbSeek = document.getElementById('nb-seek');
-  var nbElapsed = document.getElementById('nb-elapsed');
-  var nbTotal = document.getElementById('nb-total');
-  var nbQueue = document.getElementById('nb-queue');
+  var nbArtist = document.getElementById('nb-artist');
+  var nbQpos = document.getElementById('nb-qpos');
+  var nbArtImg = document.getElementById('nb-art-img');
+  var nbArtPh = document.getElementById('nb-art-ph');
   var plSec = document.getElementById('playlists');
   var plList = document.getElementById('playlist-list');
   var plEmpty = document.getElementById('pl-empty');
@@ -216,7 +216,6 @@
   var reported = 0;    // seconds already sent to the server
   var logged = false;  // play event sent for this load
   var lastTime = null; // currenttime at the last timeupdate while playing
-  var scrubbing = false;
   var fsScrubbing = false;
   var shuffleOn = false;
   var baseQueue = null; // queue order before shuffle, restored on toggle-off
@@ -257,6 +256,27 @@
   }
   function setButtons(state) {
     updatePlayIcons();
+  }
+  // the mini-player art: the track's cover when it has one, the disc
+  // placeholder otherwise — the same rule as the full-screen art panel.
+  function updateNbArt() {
+    var t = currentId && tracks[currentId];
+    if (!nbArtImg && !nbArtPh) return;
+    if (t && t.cover) {
+      if (nbArtImg) { nbArtImg.src = t.cover; nbArtImg.hidden = false; }
+      if (nbArtPh) nbArtPh.hidden = true;
+    } else {
+      if (nbArtImg) { nbArtImg.hidden = true; nbArtImg.removeAttribute('src'); }
+      if (nbArtPh) nbArtPh.hidden = false;
+    }
+  }
+  // queue position chip: current spot / total in the queue (1-based).
+  // hidden when there is no queue to be in.
+  function updateNbQpos() {
+    if (!nbQpos) return;
+    if (queuePos < 0 || !queue || !queue.length) { nbQpos.hidden = true; return; }
+    nbQpos.textContent = (queuePos + 1) + ' / ' + queue.length;
+    nbQpos.hidden = false;
   }
   function toggle() {
     if (!currentId) return;
@@ -406,10 +426,10 @@
     listened = 0; reported = 0; logged = false; lastTime = null;
     audio.src = t.audioUrl;
     audio.load();
-    if (nbTitle) nbTitle.textContent = t.title + ' — ' + t.artist;
-    if (nbTotal) nbTotal.textContent = fmt(t.durationMs / 1000);
-    if (nbSeek) { nbSeek.max = Math.floor(t.durationMs / 1000); nbSeek.value = 0; }
-    if (nbElapsed) nbElapsed.textContent = '0:00';
+    if (nbTitle) nbTitle.textContent = t.title;
+    if (nbArtist) nbArtist.textContent = t.artist;
+    updateNbArt();
+    updateNbQpos();
     if (nowbar) nowbar.hidden = false;
     markPlayingRow();
     updateMediaSession(t);
@@ -572,6 +592,7 @@
       })(i);
     }
     qsList.scrollTop = top;
+    updateNbQpos();
   }
 
   // ---- queue sheet (bottom sheet, hidden unless engaged) -----------------
@@ -1292,8 +1313,6 @@
   // ---- audio events --------------------------------------------------------
   audio.addEventListener('loadedmetadata', function () {
     if (audio.duration && isFinite(audio.duration)) {
-      if (nbSeek) nbSeek.max = audio.duration;
-      if (nbTotal) nbTotal.textContent = fmt(audio.duration);
       if (fsSeek) fsSeek.max = audio.duration;
       if (fsTotal) fsTotal.textContent = fmt(audio.duration);
     }
@@ -1308,8 +1327,6 @@
       }
       lastTime = audio.currentTime;
     }
-    if (!scrubbing && nbSeek) nbSeek.value = audio.currentTime;
-    if (nbElapsed) nbElapsed.textContent = fmt(audio.currentTime);
     if (!fsScrubbing && fsSeek) fsSeek.value = audio.currentTime;
     if (fsElapsed) fsElapsed.textContent = fmt(audio.currentTime);
     maybeLogPlay();
@@ -1339,15 +1356,6 @@
   });
 
   // ---- controls --------------------------------------------------------------
-  if (nbSeek) {
-    nbSeek.addEventListener('input', function () {
-      scrubbing = true;
-      audio.currentTime = parseFloat(nbSeek.value) || 0;
-      lastTime = audio.currentTime;
-      if (nbElapsed) nbElapsed.textContent = fmt(audio.currentTime);
-    });
-    nbSeek.addEventListener('change', function () { scrubbing = false; });
-  }
   if (fsSeek) {
     fsSeek.addEventListener('input', function () {
       fsScrubbing = true;
@@ -1393,18 +1401,15 @@
     openSheet();
   });
   if (fsClose) fsClose.addEventListener('click', closeFS);
-  // tapping the now-bar (not a button or the seek bar) slides the queue
-  // sheet up; the chevron button does the same. the full-screen player
-  // opens from the sheet, or on tap when the setting says so.
-  if (nbQueue) nbQueue.addEventListener('click', function (ev) {
-    ev.stopPropagation();
-    if (!currentId) return;
-    openSheet();
-  });
+  // tapping the mini player (the art / title / artist area — anything
+  // that isn't a control button) opens the full-screen player. the
+  // queue lives in the full-screen player only: the q button there
+  // opens the sheet. there is no queue button on the mini player and
+  // no tap-destination setting — full-screen is the destination.
   if (nowbar) nowbar.addEventListener('click', function (ev) {
     if (ev.target.closest('button, input, a')) return;
     if (!currentId) return;
-    openSheet();
+    openFS();
   });
   // ---- page elements that live inside #spa-content -------------------
   // the playlists section, the create button and the filter input are
