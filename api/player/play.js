@@ -44,6 +44,12 @@ module.exports = async (req, res) => {
   };
   // visitor listen, not oz's: only the exact value 'share' is accepted.
   if (body.via === 'share') event.via = 'share';
+  // identity: a fingerprint sid with no valid oz token is a visitor
+  // event; a valid oz token marks the event oz-personal (the token
+  // itself is never stored). no identity fields at all is a legacy
+  // pre-identity event — all oz, stays personal, no migration.
+  if (lib.isSid(body.sid)) event.sid = body.sid;
+  if (await lib.validateOzToken(body.oztoken)) event.oz = true;
   try {
     await lib.kv('LPUSH', lib.PLAYS_KEY, JSON.stringify(event));
     return lib.sendJson(res, 200, { ok: true });

@@ -1,1 +1,1 @@
-{"rewrites":[{"destination":"/playlist/index.html","source":"/playlist/:path*"}]}
+{"rewrites":[{"destination":"/playlist/index.html","source":"/playlist/:path*"},{"destination":"/now/index.html","source":"/now/:path*"}]}

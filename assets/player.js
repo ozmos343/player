@@ -36,6 +36,41 @@
   var playingParam = '';
   try { playingParam = new URLSearchParams(window.location.search).get('playing') || ''; } catch (e) { playingParam = ''; }
   var viaShare = /^\/(listen|playlist|track)\//.test(window.location.pathname || '') || !!playingParam;
+  // identity, same as the shell (assets/index-player.js): a fingerprint
+  // sid minted once per browser, plus the oz token when this device is
+  // logged in as oz. the server splits personal from visitor on that
+  // basis — without the sid, a visitor's track-page listen would look
+  // like a legacy (personal) event. no heartbeat here: track pages are
+  // direct-link entries, so they never write now-playing state.
+  var SID_KEY = 'player:session';
+  var OZ_TOKEN_KEY = 'player:ozToken';
+  function mintSid() {
+    try {
+      if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    } catch (e) { /* fall through */ }
+    var hex = '0123456789abcdef';
+    var s = '';
+    for (var i = 0; i < 32; i++) s += hex[Math.floor(Math.random() * 16)];
+    return s.slice(0, 8) + '-' + s.slice(8, 12) + '-' + s.slice(12, 16) + '-' + s.slice(16, 20) + '-' + s.slice(20, 32);
+  }
+  var sessionId = '';
+  try {
+    sessionId = window.localStorage.getItem(SID_KEY) || '';
+    if (!sessionId) {
+      sessionId = mintSid();
+      window.localStorage.setItem(SID_KEY, sessionId);
+    }
+  } catch (e) {
+    if (!sessionId) sessionId = mintSid();
+  }
+  function identityFields() {
+    var f = { sid: sessionId };
+    try {
+      var tok = window.localStorage.getItem(OZ_TOKEN_KEY) || '';
+      if (tok) f.oztoken = tok;
+    } catch (e) { /* private mode */ }
+    return f;
+  }
   var logged = false;
   var listened = 0; // raw seconds actually played this page load
   var reported = 0; // seconds already sent to the server
@@ -61,6 +96,9 @@
     reported += delta;
     var payload = { track_id: trackId, listened_seconds: delta };
     if (viaShare) payload.via = 'share';
+    var idf = identityFields();
+    payload.sid = idf.sid;
+    if (idf.oztoken) payload.oztoken = idf.oztoken;
     var body = JSON.stringify(payload);
     if (beacon && navigator.sendBeacon) {
       navigator.sendBeacon('/api/player/listen', new Blob([body], { type: 'application/json' }));
@@ -90,6 +128,9 @@
     reported = Math.round(listened);
     var payload = { track_id: trackId, listened_seconds: delta };
     if (viaShare) payload.via = 'share';
+    var idf = identityFields();
+    payload.sid = idf.sid;
+    if (idf.oztoken) payload.oztoken = idf.oztoken;
     fetch('/api/player/play', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
