@@ -143,6 +143,10 @@
       // build-time "added" flag): the only tracks the service library
       // holds, so the only ones deletable from the library ui.
       added: a.getAttribute('data-added') === '1',
+      // opaque short id (data-short, uuid v5 of the semantic id):
+      // the compact /listen/<uuid>/ link. the client never derives
+      // it — build.py bakes it into the row.
+      shortId: a.getAttribute('data-short') || '',
       link: a,
     };
     if (!t.id || !t.audioUrl) return;
@@ -166,6 +170,7 @@
       existing.sunoClip = t.sunoClip;
       existing.onSuno = t.onSuno;
       existing.added = t.added;
+      existing.shortId = t.shortId;
       addPlusButton(a, t.id);
       return;
     }
@@ -971,6 +976,22 @@
       showToast('copy not available here');
     }
   }
+  function copyShortLink(id) {
+    var t = tracks[id];
+    if (!t || !t.shortId) return;
+    // the compact alternative: /listen/<uuid>/, same page and same
+    // behavior as the semantic link, just opaque. the semantic link
+    // stays the default copy target — this is the opt-in short form.
+    var url = SITE_ORIGIN + '/listen/' + t.shortId + '/';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(
+        function () { showToast('short link copied'); },
+        function () { showToast('copy failed'); }
+      );
+    } else {
+      showToast('copy not available here');
+    }
+  }
   function copyPlaylistLink(id) {
     // the share target is the /playlist/<id> page: the playlist,
     // full-screen player, no library browsing needed.
@@ -1013,6 +1034,7 @@
         if (t.album) a.setAttribute('data-album', t.album);
         if (t.cover_url) a.setAttribute('data-cover', t.cover_url);
         if (t.added) a.setAttribute('data-added', '1');
+        if (t.short_id) a.setAttribute('data-short', t.short_id);
         var titleEl = document.createElement('span');
         titleEl.className = 't-title';
         titleEl.textContent = t.title || '';
@@ -1040,6 +1062,7 @@
     if (t.album) a.setAttribute('data-album', t.album);
     if (t.cover) a.setAttribute('data-cover', t.cover);
     if (t.added) a.setAttribute('data-added', '1');
+    if (t.shortId) a.setAttribute('data-short', t.shortId);
     var title = document.createElement('span');
     title.className = 't-title';
     title.textContent = t.title;
@@ -1347,6 +1370,7 @@
         : 'share to tacitus · remix on suno (not on suno yet)',
        function () { closeCtx(); shareTrack(id); }],
       ['copy track link', function () { closeCtx(); copyLink(id); }],
+      ['copy short link', function () { closeCtx(); copyShortLink(id); }],
       ['select', function () { closeCtx(); enterSelect(id); }],
     ];
     // delete is offered only for downloaded tracks and only while this
@@ -2357,6 +2381,12 @@
     loadTrack(listenId, false);
     openFS();
   }
+  // the listen page body shows both link forms: copy link (semantic,
+  // the default) and copy short link (the opaque uuid form).
+  var listenCopy = document.getElementById('listen-copy');
+  if (listenCopy && listenId) listenCopy.addEventListener('click', function () { copyLink(listenId); });
+  var listenShortCopy = document.getElementById('listen-short-copy');
+  if (listenShortCopy && listenId) listenShortCopy.addEventListener('click', function () { copyShortLink(listenId); });
   // /playlist/<id>/ pages: the queue is the playlist's tracks, and the
   // full-screen player opens on load. the id comes from the pathname;
   // the playlist loads by fetch (see initPlaylistShare). the bare
