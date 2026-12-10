@@ -14,6 +14,13 @@
 // is the whole teardown. the script auto-runs on a full load; the
 // player calls window.__spaAdd.init() after an in-app navigation to
 // /add, and .destroy() when navigating away.
+//
+// two consumers, one file: la.playa embeds this page (the player's row
+// registry, window.__playerRegisterRows, is present, so recently-added
+// rows link to /track/... and play inline) and the standalone page
+// serves it on its own (no registry, so the same rows link straight to
+// the mp3s). the row markup is decided at render time from whether the
+// registry exists — no config flag, no second client to drift.
 (function () {
   var currentDestroy = null;
   function initAdd() {
@@ -533,12 +540,20 @@
   // the /add page's "recently added" list is baked at build time, so it
   // says "nothing added yet" until the next rebuild even when downloads
   // have landed. refresh it from the service's public library.json so a
-  // download shows up here right away. rows reuse the track_li markup
-  // (a.t + data-*), so the player registry picks them up via
-  // window.__playerRegisterRows and they play inline like the rest.
+  // download shows up here right away. in the la.playa embed the rows
+  // reuse the track_li markup (a.t + data-*), so the player registry
+  // picks them up via window.__playerRegisterRows and they play inline
+  // like the rest. on the standalone page there is no registry, so the
+  // same rows link straight to the mp3 (data-* + the /track/ href are
+  // only rendered when the registry exists to use them).
   var recentEl = document.getElementById('add-recent');
   var recentCountEl = document.getElementById('add-recent-count');
   var lastDone = -1;
+  // decided once per refresh: inline playback is available exactly when
+  // the player's row registry is present. no config flag to drift.
+  function canPlayInline() {
+    return typeof window.__playerRegisterRows === 'function';
+  }
   function escHtml(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -561,20 +576,24 @@
       if (!items.length) {
         recentEl.innerHTML = '<li><span class="sub">nothing added yet — search above and queue a track.</span></li>';
       } else {
+        var inline = canPlayInline();
         recentEl.innerHTML = items.map(function (e) {
           var dur = Math.max(0, Math.floor(e.duration || 0));
           var durStr = Math.floor(dur / 60) + ':' + ('0' + (dur % 60)).slice(-2);
           var clip = e.source === 'suno' ? String(e.id || '').split(':').slice(1).join(':') : '';
-          var attrs = ' data-id="' + escHtml(e.id) + '"'
+          // embed: /track/<slug>/ + data-* for the player registry.
+          // standalone: the mp3 url itself, nothing else.
+          var href = inline ? '/track/' + escHtml(slugFor(e)) + '/' : escHtml(e.audio_url || '');
+          var attrs = inline ? (' data-id="' + escHtml(e.id) + '"'
             + ' data-url="' + escHtml(e.audio_url) + '"'
             + ' data-dur="' + (dur * 1000) + '"'
             + ' data-artist="' + escHtml(e.artist) + '"'
             + ' data-source="' + escHtml(e.source) + '"'
             + (clip ? ' data-suno-clip="' + escHtml(clip) + '"' : '')
             + (e.album ? ' data-album="' + escHtml(e.album) + '"' : '')
-            + (e.cover_url ? ' data-cover="' + escHtml(e.cover_url) + '"' : '');
+            + (e.cover_url ? ' data-cover="' + escHtml(e.cover_url) + '"' : '')) : '';
           return '<li data-title="' + escHtml(((e.title || '') + ' ' + (e.artist || '')).toLowerCase()) + '">'
-            + '<a class="t has-artist" href="/track/' + escHtml(slugFor(e)) + '/"' + attrs + '>'
+            + '<a class="t has-artist" href="' + href + '"' + attrs + '>'
             + '<span class="t-title">' + escHtml(e.title) + '</span>'
             + '<span class="t-artist">' + escHtml(e.artist) + '</span>'
             + '<span class="src">' + escHtml(e.source) + '</span>'
