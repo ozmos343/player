@@ -57,6 +57,14 @@ TUNES_ADD_UI_DIR = os.environ.get(
     os.path.join(HOME, "workspace/media-downloader/tunes-add-repo/ui"),
 )
 SUNO_DB = os.path.join(HOME, "workspace/suno/ozmos.db")
+# suno seed album art: committed cache manifest (clip -> {source_url,
+# file, sha256, bytes}), built by fetch-suno-covers.py. the art files
+# live on the audio host at suno/covers/<clip>.jpg (1024px, fetched
+# from the suno cdn's image_large_ variant). the build reads the
+# manifest only — it never fetches art itself, so rebuilds are cheap
+# and a new public track just keeps its placeholder until the fetch
+# script runs again.
+SUNO_COVERS = os.path.join(SRC, "suno-covers.json")
 
 UUID_RE = re.compile(r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]\.mp3$")
 
@@ -117,6 +125,32 @@ def load_suno_lyrics():
         if lyrics and lyrics.strip():
             out[clip] = lyrics
     con.close()
+    return out
+
+
+def load_suno_covers():
+    """clip id -> audio-host cover path for seed suno tracks.
+
+    from the committed suno-covers.json manifest (built by
+    fetch-suno-covers.py). a missing manifest fails loudly — the art
+    is seed data now, like yung-innanet.json. a clip absent from the
+    manifest (new public track, or a cover that genuinely 404d) just
+    gets cover_url None and keeps its placeholder; the build prints
+    the count so a gap is visible, never silent.
+    """
+    if not os.path.exists(SUNO_COVERS):
+        raise SystemExit(
+            f"suno covers manifest missing: {SUNO_COVERS} not found "
+            "(run fetch-suno-covers.py)")
+    with open(SUNO_COVERS) as f:
+        data = json.load(f)
+    assert isinstance(data, dict), "suno-covers.json is not an object"
+    out = {}
+    for clip, e in data.items():
+        assert re.fullmatch(r"[0-9a-f-]{36}", clip), f"bad clip id in suno-covers.json: {clip}"
+        assert e.get("file") == f"suno/covers/{clip}.jpg", f"bad file in suno-covers.json for {clip}: {e.get('file')}"
+        assert e.get("sha256"), f"no sha256 in suno-covers.json for {clip}"
+        out[clip] = e["file"]
     return out
 
 
@@ -307,6 +341,13 @@ for t in music:
 suno_lyrics = load_suno_lyrics()
 print(f"suno lyrics: {len([c for c in suno_lyrics if c in {s['id'] for s in suno_pub}])} of {len(suno_pub)} public tracks have lyrics in ozmos.db")
 
+suno_covers = load_suno_covers()
+_missing_covers = [s["id"] for s in suno_pub if s["id"] not in suno_covers]
+print(f"suno covers: {len(suno_pub) - len(_missing_covers)} of {len(suno_pub)} public tracks have album art")
+if _missing_covers:
+    print(f"warn: {len(_missing_covers)} public suno track(s) without album art (placeholder kept): "
+          f"{', '.join(_missing_covers[:10])}{'...' if len(_missing_covers) > 10 else ''}", file=sys.stderr)
+
 v45_n = 0
 for s in suno_pub:
     clip = s["id"]
@@ -320,7 +361,7 @@ for s in suno_pub:
         "title": s["title"],
         "artist": "ozmos",
         "album": None,
-        "cover_url": None,
+        "cover_url": (f"{AUDIO_HOST}/{suno_covers[clip]}" if clip in suno_covers else None),
         "duration_ms": int(round(float(s["duration"]) * 1000)),
         "audio_url": f"{AUDIO_HOST}/suno/{group}/{urllib.parse.quote(base)}",
         "source": "suno",
@@ -1704,6 +1745,21 @@ print(f"listen: {len(tracks)} share pages x 2 forms + {len(tracks)} legacy uuid 
 # and index pages (artists/, albums/, files/, settings/, recaps/, now/,
 # playlists/, add/, root) are never touched, and a dir without an
 # index.html is not a generated page, so it is left alone.
+def _is_hollow(path):
+    """a dir with no real content: empty, or only empty dirs.
+
+    symlinks and files count as content and are never removed — a dir
+    holding anything at all is not hollow, even without an index.html.
+    """
+    for name in os.listdir(path):
+        p = os.path.join(path, name)
+        if os.path.islink(p) or not os.path.isdir(p):
+            return False
+        if not _is_hollow(p):
+            return False
+    return True
+
+
 def prune_generated(subdir, live_slugs):
     base = os.path.join(SRC, subdir)
     removed = []
@@ -1714,6 +1770,16 @@ def prune_generated(subdir, live_slugs):
         if not os.path.isdir(path) or name in live_slugs:
             continue
         if not os.path.exists(os.path.join(path, "index.html")):
+            # a dir with no page and no content is a hollow leftover
+            # (e.g. a deleted track whose page was removed by hand) —
+            # it used to survive every build because prune skipped any
+            # dir without an index.html. remove it; a dir holding real
+            # files still stays alone, as before.
+            if _is_hollow(path):
+                print(f"prune: removing hollow {subdir}/{name}/ (no index.html, no content)", file=sys.stderr)
+                shutil.rmtree(path)
+                removed.append(f"{subdir}/{name}/")
+                continue
             print(f"prune: leaving {subdir}/{name}/ alone (no index.html)", file=sys.stderr)
             continue
         shutil.rmtree(path)
