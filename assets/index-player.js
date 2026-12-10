@@ -527,6 +527,13 @@
       started_at: nowStartedAt,
       cover_url: (t && t.cover) ? t.cover : null,
       listen_url: '/listen/' + currentId + '/',
+      // queue/shuffle/repeat ride along for the /remote/ page (the
+      // state it renders): 1-based position, total, shuffle on/off,
+      // repeat mode. additive — the /np reader ignores them.
+      queue_position: queuePos >= 0 ? queuePos + 1 : null,
+      queue_total: queue.length,
+      shuffle: shuffleOn,
+      repeat: repeatMode,
     };
     var idf = identityFields();
     payload.sid = idf.sid;
@@ -822,6 +829,95 @@
     else if (a === 'mute') toggleMute();
     else if (a === 'toggleQueue') toggleQueue();
     else if (a === 'toggleFS') toggleFS();
+  }
+
+  // ---- remote control (/remote/ page -> this session) ---------------
+  // postMessage can't reach across devices, so the server is the
+  // middleman: /remote/ POSTs a command to /api/player/command, this
+  // session polls for it and obeys. same command set as the laplaya
+  // postMessage channel (which lives on its own branch, not merged
+  // yet — this dispatcher is standalone against the internal
+  // functions, it does not depend on laplaya). oz-only: the poll
+  // runs only while this device holds an oz token (localstorage
+  // player:ozToken); a visitor session never polls, so it can never
+  // receive a command. the token rides in the query string over
+  // https, same as ?session= on the now endpoint.
+  // a command older than ~60s is stale and the server never delivers
+  // it; a delivered command is taken once (GET deletes it), so a
+  // tap can't land twice. unknown commands are ignored, never throw.
+  var REMOTE_POLL_MS = 5000;
+  var remoteTimer = null;
+  function seekTo(pos) {
+    if (!currentId) return;
+    var nt = pos;
+    if (nt < 0) nt = 0;
+    if (audio.duration && nt > audio.duration) nt = audio.duration;
+    audio.currentTime = nt;
+    lastTime = nt;
+    if (!fsScrubbing && fsSeek) fsSeek.value = nt;
+    if (fsElapsed) fsElapsed.textContent = fmt(nt);
+  }
+  function setShuffle(on) {
+    if (!!on !== shuffleOn) toggleShuffle();
+  }
+  function setRepeat(mode) {
+    if (mode !== 'off' && mode !== 'all' && mode !== 'one') return;
+    repeatMode = mode;
+    renderFS();
+  }
+  function runRemoteCommand(cmd, args) {
+    args = args || {};
+    try {
+      if (cmd === 'play') {
+        if (currentId) { audio.play().catch(function () {}); }
+        else {
+          var first = firstPlayableId();
+          if (first) playFromList(first);
+        }
+      }
+      else if (cmd === 'pause') audio.pause();
+      else if (cmd === 'toggle') toggle();
+      else if (cmd === 'stop') stopTrack();
+      else if (cmd === 'next') playNext();
+      else if (cmd === 'prev') playPrev();
+      else if (cmd === 'seek') {
+        if (typeof args.seconds === 'number') seekBy(args.seconds);
+        else if (typeof args.position === 'number') seekTo(args.position);
+      }
+      else if (cmd === 'volume') {
+        if (typeof args.level === 'number') audio.volume = Math.min(1, Math.max(0, args.level));
+      }
+      else if (cmd === 'mute') {
+        if (typeof args.muted === 'boolean') audio.muted = args.muted;
+        else toggleMute();
+      }
+      else if (cmd === 'shuffle') {
+        if (typeof args.on === 'boolean') setShuffle(args.on);
+        else toggleShuffle();
+      }
+      else if (cmd === 'repeat') {
+        if (typeof args.mode === 'string') setRepeat(args.mode);
+        else cycleRepeat();
+      }
+      // unknown command: ignored, never throws.
+    } catch (e) { /* a bad remote command must never break playback */ }
+  }
+  function pollRemoteCommands() {
+    var tok = ozToken();
+    if (!tok) return;
+    fetch('/api/player/command?oztoken=' + encodeURIComponent(tok))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.ok && d.cmd && typeof d.cmd.cmd === 'string') {
+          runRemoteCommand(d.cmd.cmd, d.cmd.args || {});
+        }
+      })
+      .catch(function () { /* offline: next poll retries */ });
+  }
+  function startRemotePoll() {
+    if (remoteTimer) return;
+    pollRemoteCommands();
+    remoteTimer = setInterval(pollRemoteCommands, REMOTE_POLL_MS);
   }
 
   // ---- queue: the slide-up sheet ----------------------------------------
@@ -2504,6 +2600,7 @@
   });
 
   setupMediaSession();
+  startRemotePoll(); // oz-only command poll (no-op without a token)
   refreshPageEls();
   renderFS();
   // the per-page module (add / settings / recaps) auto-ran its own
