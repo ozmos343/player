@@ -20,7 +20,7 @@ import urllib.request
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 BASE = os.path.dirname(os.path.abspath(__file__))
 QUEUE_FILE = os.path.join(BASE, "queue.json")
 LIBRARY_FILE = os.path.join(BASE, "library.json")
@@ -1062,6 +1062,21 @@ class Handler(BaseHTTPRequestHandler):
     def _search(self, qs):
         q = (qs.get("q") or [""])[0].strip()
         source = (qs.get("source") or ["youtube"])[0]
+        # paged search: offset/limit slice the result list (the /add
+        # omni-box loads more instead of fetching everything up front).
+        # yt-dlp search has no cursor — a page past the first is a fresh
+        # search for offset+limit results, sliced with --playlist-items
+        # (verified Dec 9, 2026: ytsearch20 + items 11-20 returns exactly
+        # the second page for both youtube and soundcloud).
+        try:
+            offset = max(0, int((qs.get("offset") or ["0"])[0]))
+        except ValueError:
+            offset = 0
+        try:
+            limit = min(20, max(1, int((qs.get("limit") or ["10"])[0])))
+        except ValueError:
+            limit = 10
+        offset = min(offset, 190)
         if not q:
             return self._json(400, {"error": "missing q"})
         if source == "suno":
@@ -1073,11 +1088,14 @@ class Handler(BaseHTTPRequestHandler):
                                             "session; paste a suno.com song, "
                                             "playlist or album URL instead"})
         if source == "soundcloud":
-            term = "scsearch10:" + q
+            term = "scsearch%d:" % (offset + limit) + q
         else:
-            term = "ytsearch10:" + q
+            term = "ytsearch%d:" % (offset + limit) + q
+        args = ["--flat-playlist", term]
+        if offset:
+            args += ["--playlist-items", "%d-%d" % (offset + 1, offset + limit)]
         try:
-            results, p = yt_dlp_json(["--flat-playlist", term], timeout=40)
+            results, p = yt_dlp_json(args, timeout=40)
         except subprocess.TimeoutExpired:
             return self._json(504, {"error": "search timed out"})
         if p.returncode != 0 and not results:
