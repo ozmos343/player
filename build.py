@@ -599,10 +599,15 @@ with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
 # ---- css ---------------------------------------------------------------
 CSS = """:root{--bg:#050505;--pane:#0b0b0a;--pane2:#0e0e0c;--row:#111010;--line:#26261f;--line-strong:#333330;--dim:#565551;--text:#eceade;--muted:#a3a294;--green:#00ff66;--amber:#e8a020;--pink:#ff00c8;--cyan:#00e5d0;--red:#ff2a00;--tint:#131a13;--tint2:#0d2b18;--on-green:#04140a;--on-cyan:#04140a;--on-pink:#04140a;--mono:'GohuFont','Symbols Nerd Font Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 /* theme vars: the base :root above holds the hub defaults (the global
-   default). :root[data-theme] rules in assets/themes.css override them
-   per theme; :root[data-font] rules in assets/fonts.css swap --mono.
-   the .fs-art border below stays hardcoded — the player-art-border
-   branch owns that line. */
+   default). --mono is gohufont: gohu is the default font for the
+   entire site (oz, Dec 10) — every project starts on gohu unless a
+   theme's preferred font takes over on theme pick. :root[data-theme]
+   rules in assets/themes.css override the colors per theme and per
+   palette; :root[data-font] rules in assets/fonts.css swap --mono. the
+   reskin layer lives in assets/themes-language.css (linked after
+   themes.css): hub/bbs/terminal restate the chrome there, playa is
+   this base. (the old .fs-art border line this comment used to
+   protect is gone — the art-border branch removed it.) */
 *{box-sizing:border-box}
 /* bottom padding must clear the fixed now-playing bar, which runs to
    three rows tall on narrow screens (~168px: buttons, wrapped queue
@@ -822,9 +827,9 @@ html.fs-open,html.fs-open body{overflow:hidden}
 #fs.viz-on .fs-art #fs-art-img,#fs.viz-on .fs-art #fs-art-title{display:none}
 #fs.viz-on .fs-art{min-height:38vh}
 .fs-top-btns{display:flex;gap:12px;align-items:center}
-#fs-viz-btn{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;cursor:pointer;min-width:48px;min-height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
-#fs-viz-btn:hover{border-color:#00ff66;color:#00ff66}
-#fs-viz-btn[aria-pressed="true"]{border-color:#00ff66;color:#00ff66}
+#fs-viz-btn{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);cursor:pointer;min-width:48px;min-height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
+#fs-viz-btn:hover{border-color:var(--green);color:var(--green)}
+#fs-viz-btn[aria-pressed="true"]{border-color:var(--green);color:var(--green)}
 #fs-viz-btn .ic{width:24px;height:24px;display:block}
 #fs .fs-bottom .jp-time{margin:0 0 4px}
 /* queue sheet: a bottom sheet, hidden unless engaged. slides up from
@@ -1018,12 +1023,16 @@ with open(os.path.join(SRC, "assets/style.css"), "w") as f:
 # ---- shared head -------------------------------------------------------
 # applied before first paint, so a stored font/theme never flashes the
 # default first. plain string (not an f-string) — the braces would break
-# head()'s f-string below.
-APPLY_SCRIPT = """<script>try{var d=document.documentElement;var f=localStorage.getItem('player:font');if(f)d.dataset.font=f;var t=localStorage.getItem('player:theme');if(t)d.dataset.theme=t;var s=localStorage.getItem('player:scheme');if(s)d.dataset.scheme=s;}catch(e){}</script>"""
+# head()'s f-string below. the palette is stored per theme
+# (player:palettes, a theme->palette json map); the script applies
+# the palette for the stored theme, falling back to the legacy
+# player:scheme key (terminal only) when the map has no terminal
+# entry yet. hub/playa have no palette, so no data-palette then.
+APPLY_SCRIPT = """<script>try{var d=document.documentElement;var f=localStorage.getItem('player:font');if(f)d.dataset.font=f;var t=localStorage.getItem('player:theme');if(t)d.dataset.theme=t;var p=localStorage.getItem('player:palettes');var pal='';if(p){try{var m=JSON.parse(p);if(m&&m[t||'hub'])pal=m[t||'hub'];}catch(e){}}if(!pal){var s=localStorage.getItem('player:scheme');if(s&&(t==='terminal'||!t))pal=s;}if(pal)d.dataset.palette=pal;}catch(e){}</script>"""
 
 def head(title, desc, url, og_img):
     return f"""<!doctype html>
-<html lang="en" data-font="gohu" data-theme="hub" data-scheme="solarized-dark">
+<html lang="en" data-font="gohu" data-theme="hub">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -1051,6 +1060,7 @@ def head(title, desc, url, og_img):
 <link rel="stylesheet" href="/assets/style.css" />
 <link rel="stylesheet" href="/assets/fonts.css" />
 <link rel="stylesheet" href="/assets/themes.css" />
+<link rel="stylesheet" href="/assets/themes-language.css" />
 {APPLY_SCRIPT}
 <link rel="icon" href="/apple-touch-icon.png" />
 </head>
@@ -1202,16 +1212,16 @@ def settings_markup():
 </section>
 <section id="appearance">
 <h2>font + theme</h2>
-<p class="sub">the font and theme apply everywhere in the player at once, and stick on this device. fonts are self-hosted — no external loads. the symbols font sits behind every other font, so nerd glyphs render in any of them.</p>
+<p class="sub">picking a theme switches to that theme's preferred font; picking a font yourself after that sticks until the next theme change. themes with palettes get a palette picker — the palette is remembered per theme. fonts are self-hosted — no external loads. the symbols font sits behind every other font, so nerd glyphs render in any of them.</p>
 <div class="set-row"><label for="fontSelect">font</label>
 <select id="fontSelect">
 <option value="gohu">GohuFont</option>
+<option value="hack">Hack</option>
 <option value="3270">3270</option>
 <option value="bigblueterm">BigBlueTerm</option>
 <option value="daddytimemono">DaddyTimeMono</option>
 <option value="departuremono">DepartureMono</option>
 <option value="fantasquesansm">FantasqueSansM</option>
-<option value="hack">Hack</option>
 <option value="heavydata">HeavyData</option>
 <option value="hurmit">Hurmit</option>
 <option value="iosevkatermslab">IosevkaTermSlab</option>
@@ -1225,7 +1235,6 @@ def settings_markup():
 <option value="proggyclean">ProggyClean</option>
 <option value="shuretechmono">ShureTechMono</option>
 <option value="terminess">Terminess</option>
-<option value="symbols">Symbols</option>
 <option value="system">System mono</option>
 </select></div>
 <div class="set-row"><label for="themeSelect">theme</label>
@@ -1235,46 +1244,11 @@ def settings_markup():
 <option value="bbs">BBS</option>
 <option value="terminal">Terminal</option>
 </select></div>
-<div class="set-row" id="schemeRow" hidden><label for="schemeSelect">terminal scheme</label>
-<select id="schemeSelect">
-<optgroup label="dark">
-<option value="solarized-dark">Solarized Dark</option>
-<option value="monokai">Monokai</option>
-<option value="dracula">Dracula</option>
-<option value="nord">Nord</option>
-<option value="gruvbox-dark">Gruvbox Dark</option>
-<option value="one-dark">One Dark</option>
-<option value="tokyo-night">Tokyo Night</option>
-<option value="catppuccin-mocha">Catppuccin Mocha</option>
-<option value="catppuccin-macchiato">Catppuccin Macchiato</option>
-<option value="catppuccin-frappe">Catppuccin Frappe</option>
-<option value="everforest-dark">Everforest Dark</option>
-<option value="kanagawa">Kanagawa</option>
-<option value="night-owl">Night Owl</option>
-<option value="ayu-dark">Ayu Dark</option>
-<option value="ayu-mirage">Ayu Mirage</option>
-<option value="rose-pine">Rosé Pine</option>
-<option value="rose-pine-moon">Rosé Pine Moon</option>
-<option value="oxocarbon">Oxocarbon</option>
-<option value="tomorrow-night">Tomorrow Night</option>
-<option value="tomorrow-night-bright">Tomorrow Night Bright</option>
-<option value="tango-dark">Tango Dark</option>
-<option value="ubuntu">Ubuntu</option>
-<option value="afterglow">Afterglow</option>
-<option value="argonaut">Argonaut</option>
-<option value="atom">Atom</option>
-<option value="batman">Batman</option>
-</optgroup>
-<optgroup label="light">
-<option value="solarized-light">Solarized Light</option>
-<option value="gruvbox-light">Gruvbox Light</option>
-<option value="one-light">One Light</option>
-<option value="catppuccin-latte">Catppuccin Latte</option>
-<option value="everforest-light">Everforest Light</option>
-<option value="kanagawa-lotus">Kanagawa Lotus</option>
-<option value="ayu-light">Ayu Light</option>
-<option value="rose-pine-dawn">Rosé Pine Dawn</option>
-</optgroup>
+<div class="set-row" id="paletteRow" hidden><label for="paletteSelect">palette</label>
+<select id="paletteSelect">
+<!-- options are rendered per theme by assets/appearance.js: the 34
+     terminal palettes (dark/light groups) or the 5 bbs palettes.
+     single-palette themes (hub, playa) hide this row entirely. -->
 </select></div>
 </section>
 <section id="oz-login">
