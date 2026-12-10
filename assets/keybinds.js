@@ -15,7 +15,7 @@
 // 'ArrowLeft'} etc. escape is fixed (it closes things) and is not
 // an op — it can't be rebound.
 //
-// the open-filter op joins when the filter branch lands (ctrl/cmd+f
+// the open-filter op joins when the filter branch lands (ctrl/cmd+shift+f
 // is that branch's); the visualizer op (default v) joins with the
 // lyrics-stage / visualizer wiring. neither exists in the player yet.
 (function () {
