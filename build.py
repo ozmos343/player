@@ -174,13 +174,22 @@ def load_yung_innanet():
     with open(YIN_DATA) as f:
         data = json.load(f)
     assert data["track_count"] == len(data["tracks"]), "yung-innanet.json count mismatch"
+    # two folder covers are unusable, verified live Dec 10, 2026: the
+    # SoundCloud non-album folder.jpg is a 500x500 solid-black
+    # placeholder (1 unique color), and the sedoyak folder.jpg 404s.
+    # those tracks get no cover_url, so the typographic panel shows
+    # instead of a black square or a broken image.
+    bad_covers = {
+        "yung-innanet/SoundCloud (non-album tracks)/folder.jpg",
+        "yung-innanet/sedoyak (early work 2011-2016)/folder.jpg",
+    }
     out = []
     for t in data["tracks"]:
         folder_slug = slugify(t["folder"])
         title_slug = slugify(t["title"])
         nn = int(t["nn"])
         audio_url = AUDIO_HOST + "/" + "/".join(urllib.parse.quote(p) for p in t["audio_rel"].split("/"))
-        cover_url = AUDIO_HOST + "/" + "/".join(urllib.parse.quote(p) for p in t["cover_rel"].split("/"))
+        cover_url = None if t["cover_rel"] in bad_covers else AUDIO_HOST + "/" + "/".join(urllib.parse.quote(p) for p in t["cover_rel"].split("/"))
         out.append({
             "id": f"yin:{folder_slug}-{nn:02d}-{title_slug}",
             "slug": f"yin-{folder_slug}-{nn:02d}-{title_slug}",
@@ -810,7 +819,7 @@ html.fs-open,html.fs-open body{overflow:hidden}
 #fs-queue-btn .ic{width:24px;height:24px;display:block}
 #fs-viz{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;z-index:0}
 #fs .fs-top,#fs .fs-mid,#fs .fs-bottom{position:relative;z-index:1}
-#fs.viz-on .fs-art{display:none}
+#fs.viz-on .fs-mid .fs-art{display:none}
 .fs-top-btns{display:flex;gap:12px;align-items:center}
 #fs-viz-btn{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;cursor:pointer;min-width:48px;min-height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
 #fs-viz-btn:hover{border-color:#00ff66;color:#00ff66}

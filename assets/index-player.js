@@ -1116,7 +1116,15 @@
     if (fsArtist) fsArtist.textContent = t ? t.artist + (t.album ? ' · ' + t.album : '') + ' · ' + fmt(t.durationMs / 1000) : '';
     if (fsArtImg) {
       // real cover art when the track has it (an /add download or a
-      // suno seed track); the typographic panel otherwise.
+      // suno seed track); the typographic panel otherwise. a cover
+      // that fails to load (404, dead host) falls back to the
+      // typographic panel instead of an empty frame.
+      var fsTitleText = t ? t.title : 'la.playa';
+      fsArtImg.onerror = function () {
+        fsArtImg.hidden = true;
+        fsArtImg.removeAttribute('src');
+        if (fsArtTitle) { fsArtTitle.hidden = false; fsArtTitle.textContent = fsTitleText; }
+      };
       if (t && t.cover) {
         fsArtImg.src = t.cover;
         fsArtImg.hidden = false;
