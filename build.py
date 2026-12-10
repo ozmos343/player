@@ -180,7 +180,7 @@ for s in suno_pub:
         "id": f"suno:{clip}",
         "slug": f"suno-{clip}",
         "title": s["title"],
-        "artist": "suno",
+        "artist": "ozmos",
         "album": None,
         "cover_url": None,
         "duration_ms": int(round(float(s["duration"]) * 1000)),
@@ -333,7 +333,11 @@ with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
 
 # ---- css ---------------------------------------------------------------
 CSS = """*{box-sizing:border-box}
-body{background:#050505;color:#d8ffe9;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;margin:0 auto;padding:0 16px calc(96px + env(safe-area-inset-bottom));line-height:1.5;max-width:780px}
+/* bottom padding must clear the fixed now-playing bar, which runs to
+   three rows tall on narrow screens (~168px: buttons, wrapped queue
+   button, seek), or the last rows of a list sit under the bar and
+   cannot be tapped — the /artists/ bug. */
+body{background:#050505;color:#d8ffe9;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;margin:0 auto;padding:0 16px calc(188px + env(safe-area-inset-bottom));line-height:1.5;max-width:780px}
 body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;background:repeating-linear-gradient(0deg,rgba(0,255,102,.014) 0 1px,transparent 1px 4px)}
 a{color:#00e5d0;text-decoration:none}
 a:hover{color:#00ff66;text-decoration:underline}
@@ -572,6 +576,9 @@ ul.queue li.played a.t{color:#9aa79f}
 #selbar button:hover{border-color:#00ff66;color:#00ff66}
 #selbar .sel-count{flex:1;color:#d8ffe9}
 body.selecting #nowbar{bottom:64px}
+/* while selecting, the 64px selection bar sits under the now-playing
+   bar, so the padding has to clear both. */
+body.selecting{padding-bottom:calc(252px + env(safe-area-inset-bottom))}
 body.selecting #toast{bottom:152px}
 .artist-list{list-style:none;margin:0;padding:0}
 .artist-list li{padding:8px 0;border-bottom:1px solid #111;display:flex;gap:10px;align-items:baseline}
@@ -670,24 +677,21 @@ def slugify(s):
 
 
 # artists: one page per artist — soundcloud accounts, soundcloud /
-# youtube / suno uploaders from /add, plus suno as one artist for the
-# seed suno tracks (artist "suno"). keyed by artist name across ALL
+# youtube / suno uploaders from /add, plus ozmos as one artist for the
+# seed suno tracks (artist "ozmos"). keyed by artist name across ALL
 # tracks: the old filter (source != "suno") dropped added suno tracks
 # entirely, so a real artist who only arrives via a suno download got
 # no page at all. slugs must be unique.
-artist_names = sorted({t["artist"] for t in tracks if t["artist"] != "suno"}) + ["suno"]
+artist_names = sorted({t["artist"] for t in tracks})
 artist_slug = {a: slugify(a) for a in artist_names}
 assert len(set(artist_slug.values())) == len(artist_slug), "artist slug collision"
 
+# every artist's tracks, in data.json order — for ozmos that is the
+# seed groups in order (v45 originals, then published), since the
+# combined list is ordered that way.
 artist_tracks = {}
 for a in artist_names:
-    if a == "suno":
-        # seed suno tracks, in group order — plus any added suno track
-        # whose artist is literally "suno" (none expected, but it must
-        # land somewhere rather than vanish).
-        artist_tracks[a] = su_v45 + su_pub + [t for t in tracks if t["artist"] == "suno" and t.get("added")]
-    else:
-        artist_tracks[a] = [t for t in tracks if t["artist"] == a]
+    artist_tracks[a] = [t for t in tracks if t["artist"] == a]
 
 # soundcloud section on the index: seeded accounts + /add uploaders.
 sc_artists = sorted({t["artist"] for t in tracks if t["source"] == "soundcloud"})
@@ -848,7 +852,7 @@ sections.append(
 for label, group, lst in [("suno — v45 originals", "v45-originals", su_v45),
                           ("suno — published", "published", su_pub)]:
     items = "\n".join(
-        track_li(t, "suno")
+        track_li(t, t["artist"] + " suno")
         for t in lst
     )
     sections.append(
@@ -902,7 +906,7 @@ with open(os.path.join(SRC, "index.html"), "w") as f:
 # play. the flat soundcloud list that used to sit on the index lives
 # here now, as one list with all tracks.
 files_items = "\n".join(
-    track_li(t, t["artist"] if t["source"] == "soundcloud" else "suno", show_artist=True)
+    track_li(t, t["artist"] if t["source"] == "soundcloud" else t["artist"] + " " + t["source"], show_artist=True)
     for t in tracks
 )
 files_desc = "every track in one flat list — tap one to play it here."
@@ -1010,7 +1014,7 @@ for (a, alb) in album_keys:
     lst = albums[(a, alb)]
     d = os.path.join(SRC, "album", slug)
     os.makedirs(d, exist_ok=True)
-    items = "\n".join(track_li(t, alb) for t in lst)
+    items = "\n".join(track_li(t, alb + " " + t["artist"]) for t in lst)
     cover = next((t["cover_url"] for t in lst if t.get("cover_url")), None)
     cover_img = f'<img class="album-cover" src="{esc(cover)}" alt="" />' if cover else ""
     desc = f"{alb} — {a}. {len(lst)} tracks on la.playa."

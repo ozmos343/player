@@ -1,5 +1,9 @@
 *{box-sizing:border-box}
-body{background:#050505;color:#d8ffe9;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;margin:0 auto;padding:0 16px calc(96px + env(safe-area-inset-bottom));line-height:1.5;max-width:780px}
+/* bottom padding must clear the fixed now-playing bar, which runs to
+   three rows tall on narrow screens (~168px: buttons, wrapped queue
+   button, seek), or the last rows of a list sit under the bar and
+   cannot be tapped — the /artists/ bug. */
+body{background:#050505;color:#d8ffe9;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;margin:0 auto;padding:0 16px calc(188px + env(safe-area-inset-bottom));line-height:1.5;max-width:780px}
 body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;background:repeating-linear-gradient(0deg,rgba(0,255,102,.014) 0 1px,transparent 1px 4px)}
 a{color:#00e5d0;text-decoration:none}
 a:hover{color:#00ff66;text-decoration:underline}
@@ -238,6 +242,9 @@ ul.queue li.played a.t{color:#9aa79f}
 #selbar button:hover{border-color:#00ff66;color:#00ff66}
 #selbar .sel-count{flex:1;color:#d8ffe9}
 body.selecting #nowbar{bottom:64px}
+/* while selecting, the 64px selection bar sits under the now-playing
+   bar, so the padding has to clear both. */
+body.selecting{padding-bottom:calc(252px + env(safe-area-inset-bottom))}
 body.selecting #toast{bottom:152px}
 .artist-list{list-style:none;margin:0;padding:0}
 .artist-list li{padding:8px 0;border-bottom:1px solid #111;display:flex;gap:10px;align-items:baseline}
