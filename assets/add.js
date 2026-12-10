@@ -339,6 +339,9 @@
     }
     items.forEach(function (it) {
       var key = selKey(source, it.id);
+      // search results shift between fresh searches (no cursor), so a
+      // page boundary can repeat one row — skip keys already shown.
+      if (rendered[key]) return;
       rendered[key] = { source: source, id: it.id, title: it.title || it.id, url: it.url || it.webpage_url || null };
       var li = document.createElement('li');
       li.setAttribute('data-key', key);
