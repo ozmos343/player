@@ -843,6 +843,16 @@ ul.queue li.played a.t{color:#9aa79f}
 .now-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#555;vertical-align:1px;margin-right:6px}
 .now-dot.now-playing{background:#00ff66;animation:nowpulse 1.6s ease-in-out infinite}
 @keyframes nowpulse{0%,100%{opacity:1}50%{opacity:.3}}
+/* remote control page: same compact card as the now badge, plus big
+   touch targets — this page is driven from a phone, one thumb. */
+.remote{max-width:420px;margin:16px 0}
+.remote-controls{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.remote-btn{background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;font:inherit;font-size:18px;cursor:pointer;padding:14px 8px;min-height:56px}
+.remote-btn[aria-pressed="true"]{background:#00ff66;color:#050505;border-color:#00ff66}
+#remote-volume{width:100%;margin:8px 0;min-height:44px}
+.remote-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0}
+.remote-row input{flex:1;min-width:160px;background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:12px;font:inherit}
+.remote-row button{background:#00ff66;color:#050505;border:0;font:inherit;font-weight:700;cursor:pointer;padding:12px 18px;min-height:48px}
 /* add page: search + download queue + disk */
 #add-disk{border:1px dashed #333;padding:12px 16px;margin:16px 0;max-width:640px}
 #add-disk .bar{height:10px;background:#111;margin:8px 0}
@@ -1545,6 +1555,56 @@ os.makedirs(os.path.join(SRC, "now"), exist_ok=True)
 with open(os.path.join(SRC, "now/index.html"), "w") as f:
     f.write(now_html)
 print("now: page")
+
+# ---- remote control page ----------------------------------------------
+# /remote/ lets oz control a playing session from his phone,
+# cross-device. postMessage can't reach across devices, so the server
+# is the middleman: this page POSTs commands to /api/player/command
+# and the playing session polls for them (assets/index-player.js).
+# a compact page, not the full library shell: no audio element, no
+# index-player.js — this page is a remote, not a player. mobile-first,
+# big touch targets. oz-only: a passcode (same /api/player/auth as
+# /settings/) mints a token into localstorage player:ozToken; the
+# state poll (GET /api/player/now) is public and works without one,
+# only commands need the token. a section page like now/ — never
+# prune-touched. not an spa target: open it directly, bookmark it.
+remote_html = head("remote — la.playa", "control what's playing from your phone.", SITE + "/remote/", OG) + f"""<body>
+<main class="remote">
+<h1>remote<span class="accent">_</span></h1>
+<p class="sub">control the playing session from your phone. <a href="/">back to the library</a></p>
+<div id="remote-auth">
+<p class="sub">log in as oz to send commands.</p>
+<div class="remote-row"><input id="remote-passcode" type="password" placeholder="passcode" autocomplete="current-password" /><button id="remote-login-btn" type="button">log in</button></div>
+<p class="sub" id="remote-auth-msg"></p>
+</div>
+<div id="remote-main" hidden>
+<div id="remote-state"><p class="sub">loading&hellip;</p></div>
+<div class="remote-controls">
+<button class="remote-btn" id="remote-seek-back" type="button" aria-label="back 10 seconds">&minus;10s</button>
+<button class="remote-btn" id="remote-play" type="button">&#9654; play</button>
+<button class="remote-btn" id="remote-seek-fwd" type="button" aria-label="forward 10 seconds">+10s</button>
+<button class="remote-btn" id="remote-prev" type="button" aria-label="previous">&laquo; prev</button>
+<button class="remote-btn" id="remote-stop" type="button" aria-label="stop">stop</button>
+<button class="remote-btn" id="remote-next" type="button" aria-label="next">next &raquo;</button>
+<button class="remote-btn" id="remote-shuffle" type="button" aria-pressed="false">shuffle: off</button>
+<button class="remote-btn" id="remote-repeat" type="button" aria-pressed="false">repeat: off</button>
+<button class="remote-btn" id="remote-mute" type="button">mute</button>
+</div>
+<p class="sub">volume</p>
+<input id="remote-volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="volume" />
+<p class="sub" id="remote-status"></p>
+<p class="sub"><button id="remote-logout" type="button">log out</button></p>
+</div>
+<noscript><p class="sub">the remote needs javascript — the controls post commands to the playing session.</p></noscript>
+</main>
+<script defer src="/assets/remote.js"></script>
+</body>
+</html>
+"""
+os.makedirs(os.path.join(SRC, "remote"), exist_ok=True)
+with open(os.path.join(SRC, "remote/index.html"), "w") as f:
+    f.write(remote_html)
+print("remote: page")
 
 # ---- add page (from the tunes-add ui/ source) --------------------------
 # the interface fragment comes from ui/add.html (synced above); this
