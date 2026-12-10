@@ -118,6 +118,9 @@
     // list into #keybind-list when this page has it. guarded — the
     // editor is a no-op anywhere the section doesn't exist.
     if (window.__keybindsEditor) window.__keybindsEditor.init();
+    // font + theme picker (assets/appearance.js): wires the selects
+    // when this page has them, and re-applies the stored choices.
+    if (window.__appearance) window.__appearance.init();
     refreshOzUI();
   }
 
