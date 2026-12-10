@@ -2,13 +2,19 @@
 // public, no auth (read-only rollup of the public play log).
 // returns { ok, year, total_plays, total_seconds, distinct_tracks,
 //   top_tracks[], top_artists[], by_source{}, by_day[], shared{} }.
-// the top-level rollup is PERSONAL only: events tagged via:'share'
-// (sessions that started on a direct link — /listen/, /playlist/,
-// /track/, ?playing=) are visitors, not oz, so they are excluded here
-// and rolled up separately under `shared`, with the same shape
-// (total_plays, total_seconds, distinct_tracks, top_tracks,
-// top_artists, by_source, by_day). events with no via field are
-// personal — the whole pre-share log stays personal, no migration.
+// the top-level rollup is PERSONAL only. an event is a visitor when
+// it carries via:'share' (a session that started on a direct link —
+// /listen/, /playlist/, /track/, ?playing=) OR a fingerprint sid
+// with no valid oz token (a browser that isn't logged in as oz). an
+// event is personal when it carries a valid oz token (stored as
+// oz:true — the token itself is never stored) or when it has no
+// identity fields at all (legacy pre-identity events — the whole
+// pre-share log stays personal, no migration). via:'share' wins over
+// an oz token: a listen through a share link is a visitor listen even
+// on a device logged in as oz. visitor events are rolled up
+// separately under `shared`, with the same shape (total_plays,
+// total_seconds, distinct_tracks, top_tracks, top_artists, by_source,
+// by_day), so the data isn't lost.
 // top lists are capped at 25; by_day is newest-first, capped at 90.
 
 const lib = require('./_lib');
@@ -80,11 +86,16 @@ module.exports = async (req, res) => {
     } catch { /* skip bad entries */ }
   }
 
-  // visitor events (via:'share') are split off before the rollup: the
-  // top-level numbers stay oz's personal stats, and the share segment
-  // is reported separately so the data isn't lost.
-  const personal = events.filter((ev) => ev.via !== 'share');
-  const shared = events.filter((ev) => ev.via === 'share');
+  // visitor events are split off before the rollup: the top-level
+  // numbers stay oz's personal stats, and the visitor segment is
+  // reported separately so the data isn't lost. a visitor is a
+  // via:'share' event, or a fingerprint-only event (a sid with no
+  // valid oz token). an oz-token event and a legacy no-identity event
+  // are both personal.
+  const isVisitor = (ev) => ev.via === 'share'
+    || (typeof ev.sid === 'string' && ev.sid !== '' && !ev.oz);
+  const personal = events.filter((ev) => !isVisitor(ev));
+  const shared = events.filter(isVisitor);
   const p = rollup(personal);
   const s = rollup(shared);
 
