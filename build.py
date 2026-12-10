@@ -868,6 +868,49 @@ ul.artist-rows li ul.artist-tracks{margin:0 0 4px;padding-left:34px}
 #fs-lyrics{margin:16px 0 24px;border-top:1px solid #222;padding-top:12px}
 #fs-lyrics h2{border:0;margin:0 0 8px;font-size:16px}
 #fs-lyrics pre{white-space:pre-wrap;word-wrap:break-word;margin:0;color:#d8ffe9;font:inherit;font-size:14px;line-height:1.6;max-height:40vh;overflow-y:auto}
+/* desktop layout: at >=1024px the player stops being a narrow phone
+   column and uses the screen. below 1024px NOTHING in this block
+   applies — the mobile layout is exactly as-is. 1024px is the
+   laptop/tablet-landscape boundary: phones and portrait tablets
+   (ipad portrait is 820px) stay mobile; laptops and landscape tablets
+   get the wide layout. a second step at 1440px widens further and
+   adds a third track column. */
+@media (min-width:1024px){
+body{max-width:1200px}
+#filter{max-width:720px}
+/* library: track rows flow into two columns instead of one long strip.
+   nested lists stay single-column: the inline artist expansion sits
+   inside a row and is too narrow to split. */
+ul.tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
+ul.artist-rows ul.tracks{display:block}
+ul.artist-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
+.album-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
+/* full-screen player: wider, art and info side by side. the art takes
+   the left column and spans all rows; title, artist, buttons and
+   lyrics stack in the right one. controls stay anchored at the bottom. */
+#fs .fs-top,#fs .fs-mid,#fs .fs-bottom{max-width:1100px}
+#fs .fs-mid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:32px;align-items:start}
+#fs .fs-mid .fs-art{grid-row:1 / span 4;grid-column:1;margin:8px 0}
+.fs-art img{max-height:56vh}
+#fs-lyrics pre{max-height:56vh}
+/* queue: a right side panel instead of a bottom sheet. when it is open
+   the player and the now-playing bar narrow to the space beside it
+   (html.qs-open, set by openSheet/closeSheet) so no control slides
+   under the panel. the panel width expression must match in both
+   places. */
+#qsheet{left:auto;right:0;top:0;bottom:0;width:min(420px,36vw);max-height:none;border-top:0;border-left:1px solid #00ff66;transform:translateX(102%);padding-bottom:0}
+#qsheet.open{transform:translateX(0)}
+#qsheet .qs-head,#qs-list{max-width:none}
+html.qs-open #fs{right:min(420px,36vw)}
+html.qs-open #nowbar{right:min(420px,36vw)}
+}
+@media (min-width:1440px){
+body{max-width:1440px}
+ul.tracks{grid-template-columns:repeat(3,minmax(0,1fr))}
+ul.artist-rows{grid-template-columns:repeat(3,minmax(0,1fr))}
+.album-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+#fs .fs-top,#fs .fs-mid,#fs .fs-bottom{max-width:1280px}
+}
 """
 os.makedirs(os.path.join(SRC, "assets"), exist_ok=True)
 with open(os.path.join(SRC, "assets/style.css"), "w") as f:

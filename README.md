@@ -18,6 +18,11 @@ web media player for oz's own music. every play tracked, year-end recaps.
   add to queue &amp; play (append to the end, jump to it, play now),
   replace queue &amp; play (queue = just that song); plus a toggle to open
   the full-screen player whenever a song starts.
+- desktop layout: at >=1024px the player uses the screen instead of a
+  narrow phone column — library rows flow into 2 columns (3 at
+  >=1440px), the full-screen player puts art and info side by side
+  with bigger art, and the queue becomes a right side panel instead of
+  a bottom sheet. below 1024px the mobile layout is exactly as-is.
 - full-screen player: an overlay, not a page — big title and glitch art
   panel, big seek bar, prev/play/next plus shuffle and repeat, the queue
   listed below (tap to jump), share button. opens by tapping the

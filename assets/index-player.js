@@ -806,6 +806,11 @@
     if (!qsEl) return;
     renderQueueSheet();
     qsEl.hidden = false;
+    // layout-only hook: at desktop widths the queue is a side panel,
+    // and html.qs-open narrows the player + now-playing bar beside it.
+    // below the desktop breakpoint no rule reads this class, so the
+    // mobile layout is untouched.
+    document.documentElement.classList.add('qs-open');
     if (qsBackdrop) qsBackdrop.hidden = false;
     // rAF so the translateY transition runs from the hidden position.
     requestAnimationFrame(function () {
@@ -815,6 +820,7 @@
   function closeSheet() {
     if (!qsEl) return;
     qsEl.classList.remove('open');
+    document.documentElement.classList.remove('qs-open');
     qsEl.hidden = true;
     if (qsBackdrop) qsBackdrop.hidden = true;
   }
