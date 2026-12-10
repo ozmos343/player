@@ -21,7 +21,7 @@
 //   — seed suno tracks have no art; the reader decides how to render
 //   that, not this endpoint). listen_url is the track's share url,
 //   /listen/<id>/, so a reader can link the track; short_url is the
-//   compact /listen/<uuid>/ form next to it (listen_url is unchanged
+//   compact /listen/<short>/ form next to it (listen_url is unchanged
 //   — the bouncer's :np.link reads it). both are stored with the
 //   state: listen_url is derived server-side from the track id;
 //   short_url from _meta's short_id; cover_url comes from _meta when
@@ -78,7 +78,7 @@ async function handleGet(req, res) {
   if (!state || typeof state.track_id !== 'string') return lib.sendJson(res, 200, emptyState());
   const lastSeen = Date.parse(state.last_seen || '');
   const stale = !Number.isFinite(lastSeen) || (Date.now() - lastSeen) > lib.NOW_STALE_MS;
-  // short_url is the compact /listen/<uuid>/ form, next to the
+  // short_url is the compact /listen/<short>/ form, next to the
   // semantic listen_url — additive, listen_url is unchanged (the
   // bouncer's :np.link reads it). derived from _meta at read time so
   // an old stored state still resolves; stored states also carry it

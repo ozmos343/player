@@ -78,7 +78,8 @@ python3 build.py
 
 regenerates `data.json`, `index.html`, `recaps/index.html`, all
 `track/<slug>/` pages, all `listen/<id>/` share pages (semantic id
-plus an opaque uuid-shaped short id per track, `/listen/<uuid>/`),
+plus an 8-character short id per track, `/listen/<short>/` — the
+36-char uuid form that shipped Dec 10 00:08 redirects to it),
 all `artist/<slug>/` pages and `artists/index.html`
 from the two source indexes, plus the suno db match (see above).
 api/player/_meta.js and api/player/_ids.js are generated too — do not
