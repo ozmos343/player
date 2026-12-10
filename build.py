@@ -397,8 +397,12 @@ with open(os.path.join(SRC, "api/player/_ids.js"), "w") as f:
     f.write(f"// known track ids (generated from the combined index: {SC_N} soundcloud + {SUNO_N} suno + {YT_N} youtube).\n")
     f.write("module.exports = new Set(" + json.dumps(ids) + ");\n")
 
-# _meta.js — id -> { title, artist, source } for the play/stats api.
-meta = {t["id"]: {"title": t["title"], "artist": t["artist"], "source": t["source"]} for t in tracks}
+# _meta.js — id -> { title, artist, source, cover_url } for the play/stats
+# api. cover_url rides along for the now-playing endpoint (the /np
+# bouncer command needs the art with the track); null when the track
+# has no cover (seed suno tracks) — the reader decides how to render
+# that, never the endpoint.
+meta = {t["id"]: {"title": t["title"], "artist": t["artist"], "source": t["source"], "cover_url": t.get("cover_url")} for t in tracks}
 with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
     f.write("// track metadata for the play api (generated from the combined index).\n")
     f.write("module.exports = " + json.dumps(meta) + ";\n")
@@ -851,6 +855,7 @@ def site_header(with_more=False, wordmark_h1=False):
             f'<a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a>'
             f'<a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a>'
             f'<a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a>'
+            f'<a href="/now/">now playing</a>'
             f'</nav><label for="nav-toggle" class="drawer-backdrop" aria-hidden="true"></label>'
             f'{wm}{more}</header>')
 
@@ -871,6 +876,13 @@ def settings_markup():
 <label><input type="radio" name="tap-action" value="replace" /> replace queue &amp; play</label>
 </div>
 <div class="set-row"><label><input type="checkbox" id="set-open-player" /> open the full-screen player when a song starts</label></div>
+</section>
+<section id="oz-login">
+<h2>this device is oz</h2>
+<p class="sub" id="oz-status">not logged in as oz — plays from this browser count as a visitor, not as yours.</p>
+<p id="oz-login-form"><input id="oz-passcode" type="password" placeholder="passcode" autocomplete="off" aria-label="oz passcode" /> <button id="oz-login-btn" type="button">log in as oz</button> <span class="sub" id="oz-msg"></span></p>
+<p><button id="oz-logout" type="button" hidden>log out</button></p>
+<p class="sub">the passcode is never stored on this device — only the login token is. a new browser isn't oz until the passcode is entered there.</p>
 </section>"""
 
 
@@ -942,6 +954,7 @@ def player_chrome():
 <script defer src="/assets/add.js"></script>
 <script defer src="/assets/settings.js"></script>
 <script defer src="/assets/recaps.js"></script>
+<script defer src="/assets/now.js"></script>
 """
 
 
@@ -1206,6 +1219,33 @@ os.makedirs(os.path.join(SRC, "recaps"), exist_ok=True)
 with open(os.path.join(SRC, "recaps/index.html"), "w") as f:
     f.write(recaps_html)
 
+# ---- now-playing shell -------------------------------------------------
+# /now/ shows what oz is playing right now, live from /api/player/now
+# (the /np irc command reads the same api): track, artist, cover when
+# the track has one, since when, playing/paused, and a link to the
+# track's share page. /now/<sid>/ shows one fingerprint session's
+# now-playing instead — the shell is one static file, the sid comes
+# from the pathname at runtime (assets/now.js), and vercel.json
+# rewrites /now/<sid>/ to this shell, same shape as /playlist/<id>/.
+# no-js fallback is a note + the api link: the state is live data.
+# a section page like recaps/ — never prune-touched.
+now_html = head("now playing — la.playa", "what oz is playing right now.", SITE + "/now/", OG) + f"""<body>
+{site_header()}
+{filter_input()}
+<div id="spa-content">
+<h1>now playing<span class="accent">_</span></h1>
+<div id="now-state"><p class="sub">loading&hellip;</p></div>
+<noscript><p class="sub">now playing is live data — see <a href="/api/player/now">the api</a>.</p></noscript>
+</div>
+{player_chrome()}
+</body>
+</html>
+"""
+os.makedirs(os.path.join(SRC, "now"), exist_ok=True)
+with open(os.path.join(SRC, "now/index.html"), "w") as f:
+    f.write(now_html)
+print("now: page")
+
 # ---- add page (from the tunes-add ui/ source) --------------------------
 # the interface fragment comes from ui/add.html (synced above); this
 # block only substitutes the service url, the recent count, and the
@@ -1407,7 +1447,7 @@ print(f"listen: {len(tracks)} share pages")
 # dirs whose track/artist/album is no longer in this build's library.
 # an artist page goes away only when the artist has no tracks left;
 # same for albums. only the three per-item dirs are pruned — section
-# and index pages (artists/, albums/, files/, settings/, recaps/,
+# and index pages (artists/, albums/, files/, settings/, recaps/, now/,
 # playlists/, add/, root) are never touched, and a dir without an
 # index.html is not a generated page, so it is left alone.
 def prune_generated(subdir, live_slugs):

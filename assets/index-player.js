@@ -49,9 +49,19 @@
 // double-counted. multi-select is cleared on navigation (a selection
 // belongs to the page it was made on). the filter input lives in the
 // shell and is cleared + hidden on navigation, so a filter typed on
-// one page never carries to the next. /add, /settings/ and /recaps/
-// re-init through their window.__spa* hooks (see afterSwap); /add's
-// polling is torn down on leaving, so it never leaks.
+// one page never carries to the next. /add, /settings/, /recaps/ and
+// /now/ re-init through their window.__spa* hooks (see afterSwap);
+// /add's polling is torn down on leaving, so it never leaks.
+// identity: every browser carries a fingerprint sid (localstorage
+// player:session) sent with every play/listen/heartbeat event; a
+// device logged in as oz (passcode in /settings/) also sends its
+// oz token. the server splits personal from visitor on that basis
+// (see api/player/stats.js). the now-playing heartbeat
+// (postNowPlaying, every 30s while playing + on play/pause/track
+// change/pagehide) reports the current track, cover and share url to
+// /api/player/now, stored per identity — an oz-token beat writes
+// player:now:oz, anything else writes that fingerprint's own key, so
+// a visitor can never overwrite oz's now-playing state.
 (function () {
   var audio = document.getElementById('player');
   if (!audio) return;
@@ -331,6 +341,52 @@
     }
   }
 
+  // ---- identity (fingerprint + oz login) ---------------------------
+  // every browser gets a fingerprint session: a random uuid minted
+  // once client-side, stored in localstorage (player:session), sent
+  // with every play/listen/heartbeat event as `sid`. it identifies a
+  // browser, not a person — no server registration needed for it.
+  // a device logged in as oz (passcode in /settings/, see
+  // assets/settings.js) also carries a token (localstorage
+  // player:ozToken), sent as `oztoken`. the server decides what an
+  // event is: a valid oz token (or no identity fields at all — legacy
+  // pre-identity events, all oz) is personal; a fingerprint sid with
+  // no valid token is a visitor. the token itself is never logged.
+  var SID_KEY = 'player:session';
+  var OZ_TOKEN_KEY = 'player:ozToken';
+  function mintSid() {
+    try {
+      if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    } catch (e) { /* fall through */ }
+    var hex = '0123456789abcdef';
+    var s = '';
+    for (var i = 0; i < 32; i++) s += hex[Math.floor(Math.random() * 16)];
+    return s.slice(0, 8) + '-' + s.slice(8, 12) + '-' + s.slice(12, 16) + '-' + s.slice(16, 20) + '-' + s.slice(20, 32);
+  }
+  var sessionId = '';
+  try {
+    sessionId = window.localStorage.getItem(SID_KEY) || '';
+    if (!sessionId) {
+      sessionId = mintSid();
+      window.localStorage.setItem(SID_KEY, sessionId);
+    }
+  } catch (e) {
+    // private mode: no persistence — mint a per-load id instead.
+    if (!sessionId) sessionId = mintSid();
+  }
+  function ozToken() {
+    try { return window.localStorage.getItem(OZ_TOKEN_KEY) || ''; }
+    catch (e) { return ''; }
+  }
+  // identity fields for an event payload: always the fingerprint;
+  // the oz token only when this device holds one.
+  function identityFields() {
+    var f = { sid: sessionId };
+    var tok = ozToken();
+    if (tok) f.oztoken = tok;
+    return f;
+  }
+
   // ---- tracking (same semantics as assets/player.js) -----------------
   function playThreshold() {
     var t = currentId && tracks[currentId];
@@ -344,6 +400,9 @@
     reported += delta;
     var payload = { track_id: currentId, listened_seconds: delta };
     if (viaShare) payload.via = 'share';
+    var idf = identityFields();
+    payload.sid = idf.sid;
+    if (idf.oztoken) payload.oztoken = idf.oztoken;
     var body = JSON.stringify(payload);
     if (beacon && navigator.sendBeacon) {
       navigator.sendBeacon('/api/player/listen', new Blob([body], { type: 'application/json' }));
@@ -364,6 +423,9 @@
     reported = Math.round(listened);
     var payload = { track_id: currentId, listened_seconds: delta };
     if (viaShare) payload.via = 'share';
+    var idf = identityFields();
+    payload.sid = idf.sid;
+    if (idf.oztoken) payload.oztoken = idf.oztoken;
     fetch('/api/player/play', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -384,6 +446,62 @@
     lastTime = null;
     maybeLogPlay();
     postListen(false);
+  }
+
+  // ---- now-playing heartbeat -----------------------------------------
+  // what oz is playing right now, for external readers (the /np irc
+  // command): the player reports its state to /api/player/now on
+  // play, on pause, on track change, and every 30s while playing. the
+  // heartbeat carries the same identity as play/listen events — the
+  // fingerprint sid, plus the oz token when this device holds one —
+  // and the server stores the state per identity: an oz-token beat
+  // writes player:now:oz, anything else writes that fingerprint's own
+  // player:now:<sid> key. a fingerprint heartbeat can never overwrite
+  // oz's state, so a visitor browsing the library (or a share link)
+  // can never look like oz. the track's cover art rides along
+  // (cover_url, null when the track has none) and its share url
+  // (/listen/<id>/), so a reader can show the art and link the track.
+  // a final paused beat goes out on pagehide (sendbeacon) so a closed
+  // tab flips to paused at once instead of waiting out the ~90s
+  // staleness window on the read side.
+  var NOW_BEAT_MS = 30000;
+  var nowStartedAt = null; // iso, when the current track started
+  var nowTimer = null;
+  function postNowPlaying(beacon, playingOverride) {
+    if (!currentId) return;
+    var t = tracks[currentId];
+    var playing = (typeof playingOverride === 'boolean') ? playingOverride : !audio.paused;
+    var duration = (audio.duration && isFinite(audio.duration)) ? audio.duration
+      : (t && t.durationMs ? t.durationMs / 1000 : 0);
+    var payload = {
+      track_id: currentId,
+      is_playing: playing,
+      position: Math.round(audio.currentTime * 10) / 10,
+      duration: Math.round(duration * 10) / 10,
+      started_at: nowStartedAt,
+      cover_url: (t && t.cover) ? t.cover : null,
+      listen_url: '/listen/' + currentId + '/',
+    };
+    var idf = identityFields();
+    payload.sid = idf.sid;
+    if (idf.oztoken) payload.oztoken = idf.oztoken;
+    var body = JSON.stringify(payload);
+    if (beacon && navigator.sendBeacon) {
+      navigator.sendBeacon('/api/player/now', new Blob([body], { type: 'application/json' }));
+    } else {
+      fetch('/api/player/now', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body,
+      }).catch(function () {});
+    }
+  }
+  function stopNowHeartbeat() {
+    if (nowTimer) { clearInterval(nowTimer); nowTimer = null; }
+  }
+  function startNowHeartbeat() {
+    stopNowHeartbeat();
+    nowTimer = setInterval(function () { postNowPlaying(false); }, NOW_BEAT_MS);
   }
 
   // ---- media session (ios control center / lock screen) --------------
@@ -466,7 +584,9 @@
     var t = tracks[id];
     if (!t) return;
     finishTrack();
+    stopNowHeartbeat();
     currentId = id;
+    nowStartedAt = new Date().toISOString();
     listened = 0; reported = 0; logged = false; lastTime = null;
     audio.src = t.audioUrl;
     audio.load();
@@ -478,6 +598,7 @@
     markPlayingRow();
     updateMediaSession(t);
     renderFS();
+    postNowPlaying(false);
     if (autoplay) audio.play().catch(function () {});
   }
   function playFromList(id) {
@@ -1486,12 +1607,16 @@
     lastTime = audio.currentTime;
     setButtons('playing');
     setPlaybackState();
+    startNowHeartbeat();
+    postNowPlaying(false);
   });
   audio.addEventListener('pause', function () {
     lastTime = null;
     setButtons('paused');
     setPlaybackState();
     postListen(false);
+    stopNowHeartbeat();
+    postNowPlaying(false);
   });
   audio.addEventListener('ended', function () {
     finishTrack();
@@ -1677,7 +1802,13 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) postListen(true);
   });
-  window.addEventListener('pagehide', function () { postListen(true); });
+  window.addEventListener('pagehide', function () {
+    postListen(true);
+    // closing the tab ends playback: one last paused beat, so the
+    // now-playing state flips at once instead of going stale.
+    stopNowHeartbeat();
+    postNowPlaying(true, false);
+  });
 
   // ---- single-page navigation -----------------------------------------
   // the shell (header, filter, now-bar, <audio>, full-screen player,
@@ -1701,12 +1832,14 @@
     if (document.getElementById('add')) return 'add';
     if (document.getElementById('settings')) return 'settings';
     if (document.getElementById('stats')) return 'recaps';
+    if (document.getElementById('now-state')) return 'now';
     return null;
   }
   function teardownPageModule() {
     if (activePageModule === 'add' && window.__spaAdd) window.__spaAdd.destroy();
     else if (activePageModule === 'settings' && window.__spaSettings) window.__spaSettings.destroy();
     else if (activePageModule === 'recaps' && window.__spaRecaps) window.__spaRecaps.destroy();
+    else if (activePageModule === 'now' && window.__spaNow) window.__spaNow.destroy();
     activePageModule = null;
   }
   function initPageModule() {
@@ -1715,9 +1848,10 @@
     if (activePageModule === 'add' && window.__spaAdd) window.__spaAdd.init();
     else if (activePageModule === 'settings' && window.__spaSettings) window.__spaSettings.init();
     else if (activePageModule === 'recaps' && window.__spaRecaps) window.__spaRecaps.init();
+    else if (activePageModule === 'now' && window.__spaNow) window.__spaNow.init();
   }
   function isSpaPath(path) {
-    return /^\/(?:files\/|artists\/|albums\/|artist\/[^/]+\/|album\/[^/]+\/|playlists\/|settings\/|recaps\/|add\/)?$/.test(path);
+    return /^\/(?:files\/|artists\/|albums\/|artist\/[^/]+\/|album\/[^/]+\/|playlists\/|settings\/|recaps\/|add\/|now\/|now\/[^/]+\/)?$/.test(path);
   }
   function afterSwap() {
     exitSelect();
