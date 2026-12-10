@@ -437,6 +437,8 @@ ul.tracks li a.t:hover{color:#00ff66}
 .jp-play:hover{background:#00e5d0}
 .jp-time{color:#9aa79f;white-space:nowrap}
 .jp-seek{width:100%;max-width:640px;accent-color:#00ff66;height:36px;margin:8px 0 0;cursor:pointer}
+#jp-copy{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:44px}
+#jp-copy:hover{border-color:#00ff66;color:#00ff66}
 .meta{color:#9aa79f}
 .meta b{color:#d8ffe9}
 .tag{display:inline-block;border:1px solid #ff00c8;color:#ff00c8;padding:1px 8px;font-size:12px;margin-right:8px}
@@ -582,8 +584,8 @@ html.fs-open,html.fs-open body{overflow:hidden}
 #fs-repeat{position:relative}
 #fs-repeat .rep-one{position:absolute;top:2px;right:8px;font-size:12px;line-height:1;font-weight:700}
 .fs-seek{height:44px}
-#fs-share{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:10px 16px;min-height:48px}
-#fs-share:hover{border-color:#00ff66;color:#00ff66}
+#fs-share,#fs-copy{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:10px 16px;min-height:48px}
+#fs-share:hover,#fs-copy:hover{border-color:#00ff66;color:#00ff66}
 #fs .fs-top{display:flex;justify-content:space-between;align-items:center}
 #fs-queue-btn{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;cursor:pointer;min-width:48px;min-height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
 #fs-queue-btn:hover{border-color:#00ff66;color:#00ff66}
@@ -900,7 +902,7 @@ def player_chrome():
 <div class="fs-art" aria-hidden="true"><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">la.playa</span></div>
 <h2 id="fs-title">nothing playing</h2>
 <p class="sub" id="fs-artist"></p>
-<p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button></p>
+<p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button> <button id="fs-copy" type="button">copy link</button></p>
 <section id="fs-lyrics" hidden><h2>lyrics</h2><pre id="fs-lyrics-text"></pre></section>
 </div>
 <div class="fs-bottom">
@@ -1299,7 +1301,7 @@ for t in tracks:
 <div class="jp-row"><button id="jp-play" type="button">play</button><span class="jp-time"><span id="jp-elapsed">0:00</span> / <span id="jp-total">{dur(t['duration_ms'])}</span></span></div>
 <input id="jp-seek" type="range" min="0" max="{t['duration_ms'] // 1000}" step="1" value="0" aria-label="seek" />
 </div>
-<p class="meta"><a href="{esc(t['audio_url'])}">download / open the mp3 directly</a></p>
+<p class="meta"><button id="jp-copy" type="button">copy link</button> &middot; <a href="{esc(t['audio_url'])}">download / open the mp3 directly</a></p>
 {lyrics_html}
 <div id="nowbar">
 <button id="pp" type="button">play</button>
@@ -1313,6 +1315,52 @@ for t in tracks:
 """
     with open(os.path.join(d, "index.html"), "w") as f:
         f.write(page)
+
+# ---- shareable per-song pages ---------------------------------------
+# /listen/<id>/ is the link you send someone: the id is the track id
+# (sc:<id> / suno:<clip-uuid> / yt:<video-id>), the page opens the
+# full-screen player for just that track and nothing else — the queue
+# is just that track (assets/index-player.js reads window.__listenId
+# on load). unknown ids get no page, so the host 404s instead of
+# serving a broken player. no-js fallback: the track info plus a
+# native <audio controls> element; the track row also feeds the js
+# registry, so the shell works the same as on any other page. the
+# og image is the track cover when it has one, so a shared link
+# unfurls with the song's art.
+for t in tracks:
+    d = os.path.join(SRC, "listen", t["id"])
+    os.makedirs(d, exist_ok=True)
+    src_tag = {"soundcloud": "soundcloud", "youtube": "youtube"}.get(t["source"]) or (
+        f"suno / {t['suno_group']}" if t.get("suno_group") else ("suno / added" if t.get("added") else "suno"))
+    cover_img = f'<p><img class="album-cover" src="{esc(t["cover_url"])}" alt="" /></p>' if t.get("cover_url") else ""
+    desc = f"{t['title']} — {t['artist']}. {dur(t['duration_ms'])}. {src_tag}."
+    page = head(
+        f"{t['title']} — {t['artist']} | la.playa",
+        desc,
+        f"{SITE}/listen/{t['id']}/",
+        t.get("cover_url") or OG,
+    ) + f"""<body>
+{site_header()}
+{filter_input()}
+<main id="spa-content">
+<p><a href="/">&larr; library</a></p>
+<h1>{esc(t['title'])}</h1>
+<p class="sub">{esc(t['artist'])} &middot; {dur(t['duration_ms'])} &middot; {esc(src_tag)}</p>
+{cover_img}
+<ul class="tracks">
+{track_li(t, "", show_artist=True)}
+</ul>
+<p><audio controls preload="metadata" src="{esc(t['audio_url'])}"></audio></p>
+<p class="meta"><a href="/">back to the library</a></p>
+</main>
+<script>window.__listenId = {json.dumps(t["id"])};</script>
+{player_chrome()}
+</body>
+</html>
+"""
+    with open(os.path.join(d, "index.html"), "w") as f:
+        f.write(page)
+print(f"listen: {len(tracks)} share pages")
 
 # ---- prune stale generated pages --------------------------------------
 # a deleted library entry leaves its generated page behind: build.py
@@ -1344,6 +1392,7 @@ def prune_generated(subdir, live_slugs):
 
 pruned = []
 pruned += prune_generated("track", {t["slug"] for t in tracks})
+pruned += prune_generated("listen", {t["id"] for t in tracks})
 pruned += prune_generated("artist", set(artist_slug.values()))
 pruned += prune_generated("album", set(album_slug.values()))
 if pruned:

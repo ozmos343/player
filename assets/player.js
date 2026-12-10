@@ -2,7 +2,10 @@
 // the <audio> element is the streaming engine (progressive playback,
 // seeking works, fine on ios safari); js owns the controls and the
 // tracking. there are no native controls on the page — the direct mp3
-// link under the player is the fallback.
+// link under the player is the fallback. the copy link button copies
+// the /listen/<id> share url for this track (same target as the
+// long-press copy action on track rows); the button label flips to
+// "copied" for two seconds as the confirmation.
 // a play counts once 30 seconds of actual listening have accumulated
 // (or the whole track, for tracks under 30 seconds) — seeking past 30
 // seconds does not count; only seconds really played do. logged once per
@@ -138,6 +141,33 @@
   }
   if (bigPlay) bigPlay.addEventListener('click', toggle);
   if (pp) pp.addEventListener('click', toggle);
+  // visible copy link: the /listen/<id> share url for this track.
+  var copyBtn = document.getElementById('jp-copy');
+  if (copyBtn) copyBtn.addEventListener('click', function () {
+    if (!trackId) return;
+    var url = window.location.origin + '/listen/' + trackId + '/';
+    var reset = function (label) {
+      setTimeout(function () { copyBtn.textContent = 'copy link'; }, 2000);
+      copyBtn.textContent = label;
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(
+        function () { reset('copied'); },
+        function () { reset('copy failed'); }
+      );
+    } else {
+      // old browsers: select-all + execCommand fallback.
+      var ta = document.createElement('textarea');
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        if (document.execCommand('copy')) reset('copied');
+        else reset('copy failed');
+      } catch (e) { reset('copy failed'); }
+      document.body.removeChild(ta);
+    }
+  });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) postListen(true);
   });

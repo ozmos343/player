@@ -174,6 +174,7 @@
   var fsShuffle = document.getElementById('fs-shuffle');
   var fsRepeat = document.getElementById('fs-repeat');
   var fsShare = document.getElementById('fs-share');
+  var fsCopy = document.getElementById('fs-copy');
   var fsLyrics = document.getElementById('fs-lyrics');
   var fsLyricsText = document.getElementById('fs-lyrics-text');
   var fsQueueBtn = document.getElementById('fs-queue-btn');
@@ -708,6 +709,11 @@
   function closeFS() {
     if (fsEl) fsEl.hidden = true;
     document.documentElement.classList.remove('fs-open');
+    // /listen/<id>/ pages are one song, not the library: closing the
+    // player goes back to the library home instead of revealing the
+    // bare listen page. the pathname check (not a flag) stays right
+    // after in-app navigation away from the listen page.
+    if (window.location.pathname.indexOf('/listen/') === 0) window.location.href = '/';
   }
 
   // ---- share to tacitus · remix on suno --------------------------------
@@ -744,7 +750,9 @@
   function copyLink(id) {
     var t = tracks[id];
     if (!t) return;
-    var url = SITE_ORIGIN + t.href;
+    // the share target is the /listen/<id> page: one song, full-screen
+    // player, no library browsing needed. never the track page.
+    var url = SITE_ORIGIN + '/listen/' + t.id + '/';
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(
         function () { showToast('track link copied'); },
@@ -1381,6 +1389,7 @@
   if (fsShuffle) fsShuffle.addEventListener('click', toggleShuffle);
   if (fsRepeat) fsRepeat.addEventListener('click', cycleRepeat);
   if (fsShare) fsShare.addEventListener('click', function () { if (currentId) shareTrack(currentId); });
+  if (fsCopy) fsCopy.addEventListener('click', function () { if (currentId) copyLink(currentId); });
   if (fsQueueBtn) fsQueueBtn.addEventListener('click', openSheet);
   if (qsClose) qsClose.addEventListener('click', closeSheet);
   if (qsBackdrop) qsBackdrop.addEventListener('click', closeSheet);
@@ -1654,4 +1663,16 @@
   // deep link: /#queue opens the queue sheet on load (the nav queue
   // item on pages without the player lands here).
   if (window.location.hash === '#queue') openSheet();
+  // /listen/<id>/ pages: the queue is just that track, and the
+  // full-screen player opens on load — playback itself still needs
+  // the tap on the big play button (autoplay needs a gesture).
+  // media session is wired by loadTrack, like any other track.
+  var listenId = window.__listenId || null;
+  if (listenId && tracks[listenId]) {
+    queue = [listenId];
+    queuePos = 0;
+    baseQueue = null;
+    loadTrack(listenId, false);
+    openFS();
+  }
 })();
