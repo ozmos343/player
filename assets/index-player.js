@@ -950,13 +950,13 @@
   if (fsVizMode) { rebuildVizModeOptions(); fsVizMode.value = vizMode; fsVizMode.addEventListener('change', applyVizMode); }
   if (fsVizSens) { fsVizSens.value = String(vizSens); applyVizSens(); fsVizSens.addEventListener('input', applyVizSens); }
   var vizAudio = null; // {ctx, analyser, bins} once attempted; false = unsupported
-  var vizShadow = null; // a muted mirror of <audio id="player"> that the
+  var vizShadow = null; // a mirror of <audio id="player"> that the
   // analyser listens to — the analyser must NOT wrap the main element:
   // createMediaElementSource re-routes the element's output through
   // the AudioContext, and ios suspends the context when the app
   // backgrounds, so playback stopped whenever oz closed the app.
-  // the shadow is muted and captured instead; the main element plays
-  // directly and keeps playing in the background like it used to.
+  // the shadow is captured instead; the main element plays directly
+  // and keeps playing in the background like it used to.
   // the shadow only mirrors timing — it never drives the ui, the
   // queue, or the listen counting, which all stay on the main element.
   var vizRaf = null;
@@ -975,8 +975,13 @@
       if (!vizShadow) {
         vizShadow = new Audio();
         vizShadow.crossOrigin = 'anonymous'; // same as the main element:
-        vizShadow.volume = 0; // the analyser needs frequency data, and
-        vizShadow.muted = true; // without CORS it only ever reads zeros.
+        // without CORS it only ever reads zeros.
+        // the shadow is NEVER muted and its volume stays at 1: the
+        // element's volume/muted are applied BEFORE the
+        // MediaElementSource, so a muted shadow feeds the analyser
+        // zeros — that is why nothing pulsed and no beat fx fired
+        // after the shadow landed. it stays silent a different way:
+        // its graph never reaches the speakers (see below).
         vizShadow.preload = 'auto';
       }
       var src = ctx.createMediaElementSource(vizShadow);
@@ -987,7 +992,10 @@
       // per-mode smoothing still lives engine-side.
       analyser.smoothingTimeConstant = 0.5;
       src.connect(analyser);
-      analyser.connect(ctx.destination);
+      // NOTE: no analyser.connect(ctx.destination). the analyser is a
+      // tap — it gets its data without reaching the speakers. connecting
+      // it would play the shadow through the speakers on top of the
+      // main element, doubling the audio.
       vizAudio = { ctx: ctx, analyser: analyser, bins: new Uint8Array(analyser.frequencyBinCount) };
     } catch (e) { vizAudio = false; return null; }
     return vizAudio;
