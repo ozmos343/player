@@ -14,8 +14,10 @@
 // theme->palette map), so returning to a theme restores its palette.
 // player:scheme is the legacy single key (terminal only); it is read
 // once to seed the map and never written again.
-// the defaults are the global ones: hub theme, gohu font (hub's
-// preferred font). symbols is fallback-only: it sits behind every
+// the defaults are the global ones: hub theme, gohu font.
+// gohufont is the default font for the entire site (oz, Dec 10) —
+// every project starts on gohu unless a theme's preferred font
+// takes over on theme pick. symbols is fallback-only: it sits
 // font in the stack so nerd glyphs render, but it is not a
 // selectable font and is not in FONTS.
 (function () {

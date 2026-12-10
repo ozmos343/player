@@ -599,13 +599,15 @@ with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
 # ---- css ---------------------------------------------------------------
 CSS = """:root{--bg:#050505;--pane:#0b0b0a;--pane2:#0e0e0c;--row:#111010;--line:#26261f;--line-strong:#333330;--dim:#565551;--text:#eceade;--muted:#a3a294;--green:#00ff66;--amber:#e8a020;--pink:#ff00c8;--cyan:#00e5d0;--red:#ff2a00;--tint:#131a13;--tint2:#0d2b18;--on-green:#04140a;--on-cyan:#04140a;--on-pink:#04140a;--mono:'GohuFont','Symbols Nerd Font Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 /* theme vars: the base :root above holds the hub defaults (the global
-   default, hub's preferred font gohu). :root[data-theme] rules in
-   assets/themes.css override the colors per theme and per palette;
-   :root[data-font] rules in assets/fonts.css swap --mono. the
+   default). --mono is gohufont: gohu is the default font for the
+   entire site (oz, Dec 10) — every project starts on gohu unless a
+   theme's preferred font takes over on theme pick. :root[data-theme]
+   rules in assets/themes.css override the colors per theme and per
+   palette; :root[data-font] rules in assets/fonts.css swap --mono. the
    reskin layer lives in assets/themes-language.css (linked after
    themes.css): hub/bbs/terminal restate the chrome there, playa is
-   this base. the .fs-art border below stays hardcoded — the
-   player-art-border branch owns that line. */
+   this base. (the old .fs-art border line this comment used to
+   protect is gone — the art-border branch removed it.) */
 *{box-sizing:border-box}
 /* bottom padding must clear the fixed now-playing bar, which runs to
    three rows tall on narrow screens (~168px: buttons, wrapped queue
@@ -824,9 +826,9 @@ html.fs-open,html.fs-open body{overflow:hidden}
 #fs .fs-top,#fs .fs-mid,#fs .fs-bottom{position:relative;z-index:1}
 #fs.viz-on .fs-mid .fs-art{display:none}
 .fs-top-btns{display:flex;gap:12px;align-items:center}
-#fs-viz-btn{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;cursor:pointer;min-width:48px;min-height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
-#fs-viz-btn:hover{border-color:#00ff66;color:#00ff66}
-#fs-viz-btn[aria-pressed="true"]{border-color:#00ff66;color:#00ff66}
+#fs-viz-btn{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);cursor:pointer;min-width:48px;min-height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
+#fs-viz-btn:hover{border-color:var(--green);color:var(--green)}
+#fs-viz-btn[aria-pressed="true"]{border-color:var(--green);color:var(--green)}
 #fs-viz-btn .ic{width:24px;height:24px;display:block}
 #fs .fs-bottom .jp-time{margin:0 0 4px}
 /* queue sheet: a bottom sheet, hidden unless engaged. slides up from
