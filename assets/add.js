@@ -151,6 +151,19 @@
     return 'youtube';
   }
 
+  // the noun for a pasted collection: a suno album says "from the album",
+  // a soundcloud set says "from the set", a youtube/suno playlist says
+  // "from the playlist". a single track never gets a suffix, and a
+  // collection the url shape can't name falls back to "playlist".
+  function collectionKind(q, source) {
+    var u = (q || '').toLowerCase();
+    if (u.indexOf('suno.com/album/') > -1) return 'album';
+    if (u.indexOf('soundcloud.com') > -1 && u.indexOf('/sets/') > -1) return 'set';
+    if (u.indexOf('suno.com/playlist/') > -1) return 'playlist';
+    if (source === 'youtube' && u.indexOf('list=') > -1) return 'playlist';
+    return 'playlist';
+  }
+
   // per-source search state: the query, how many shown, whether the
   // last page was full (more to load), the section nodes.
   var sections = {
@@ -209,7 +222,7 @@
         var n = d.queued || 0;
         var skipped = d.skipped || 0;
         var msg = 'queued ' + n + ' track' + (n === 1 ? '' : 's');
-        if (n !== 1) msg += ' from the playlist';
+        if (n !== 1) msg += ' from the ' + collectionKind(q, source);
         if (skipped) msg += ' (' + skipped + ' already in the library)';
         setStatus(msg + '.');
         if (qInput) qInput.value = '';
@@ -220,6 +233,22 @@
       if (e && e.message === 'auth') return;
       setStatus('could not read that link — check the url.');
     });
+  }
+
+  // the results header ("10 youtube · 10 soundcloud — tap one to queue
+  // it…") always says how many rows are actually shown. counts come from
+  // the dom, not the page sizes — dedup eats boundary repeats, so page
+  // sizes lie. set when the first pages land and re-set on every
+  // load-more page.
+  function refreshResultsHeader() {
+    var parts = [];
+    ['youtube', 'soundcloud'].forEach(function (source) {
+      var st = sections[source];
+      if (!st.listEl) return;
+      var n = st.listEl.querySelectorAll('li:not(.r-empty)').length;
+      if (n) parts.push(n + ' ' + source);
+    });
+    if (parts.length) setStatus(parts.join(' · ') + ' — tap one to queue it, or select several.');
   }
 
   // ---- text search: youtube + soundcloud, separately -------------------
@@ -248,7 +277,7 @@
           if (totals.youtube) parts.push(totals.youtube + ' youtube');
           if (totals.soundcloud) parts.push(totals.soundcloud + ' soundcloud');
           if (parts.length) {
-            setStatus(parts.join(' · ') + ' — tap one to queue it, or select several.');
+            refreshResultsHeader();
             if (selectToggle) selectToggle.hidden = false;
           } else {
             setStatus(errors.length ? errors.join(' — ') : 'no results for "' + q + '".');
@@ -277,6 +306,7 @@
         if (res.body && res.body.error) return { error: res.body.error };
         var items = Array.isArray(res.body) ? res.body : ((res.body && res.body.results) || []);
         renderSearchItems(source, items, offset > 0);
+        if (offset > 0) refreshResultsHeader();
         st.offset = offset + items.length;
         st.hasMore = items.length === PAGE;
         updateMoreBtn(source);
