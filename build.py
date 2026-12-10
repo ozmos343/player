@@ -786,6 +786,10 @@ for a in artist_names:
 # soundcloud section on the index: seeded accounts + /add uploaders.
 sc_artists = sorted({t["artist"] for t in tracks if t["source"] == "soundcloud"})
 
+# youtube section on the index: /add uploaders, grouped by artist like
+# the soundcloud section — the flat list hid the artists.
+yt_artists = sorted({t["artist"] for t in tracks if t["source"] == "youtube"})
+
 # albums: keyed by (artist, album). no album tag -> "Unknown Album",
 # like any other media player — the track still sits under its artist.
 UNKNOWN_ALBUM = "Unknown Album"
@@ -961,14 +965,19 @@ if su_added:
         f'<ul class="tracks">\n{su_added_items}\n</ul>\n</details>'
     )
 
-# youtube downloads from /add: their own group, newest first, artist in
-# the row (the group is mixed artists, unlike the suno groups).
+# youtube downloads from /add: their own group, grouped by artist like
+# the soundcloud section — tap an artist row to visit their page.
+# the suno-added section stays a flat list: it has no artists in the
+# library right now, and the grouping only earns its keep with several.
 if yt:
-    yt_items = "\n".join(track_li(t, t["artist"], show_artist=True) for t in yt)
+    yt_rows = "\n".join(
+        f'<li data-title="{esc(a.lower())}"><a href="/artist/{artist_slug[a]}/">{esc(a)} <span class="count">({plural(len(artist_tracks[a]))})</span></a></li>'
+        for a in yt_artists
+    )
     sections.append(
         f'<details class="group" data-group="youtube" id="youtube">\n'
         f'<summary class="ghead">youtube <span class="count">({plural(len(yt))})</span></summary>\n'
-        f'<ul class="tracks">\n{yt_items}\n</ul>\n</details>'
+        f'<div id="yt-artists">\n<ul class="artist-rows">\n{yt_rows}\n</ul>\n</div>\n</details>'
     )
 
 
