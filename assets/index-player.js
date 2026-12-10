@@ -711,12 +711,22 @@
   // (data-* attributes) is the wrong place for it. fetched once, lazily,
   // and cached; the panel shows only when the current track has lyrics,
   // and stays hidden while the fetch is in flight or the track has none.
+  // the fetch itself is shared with the full registry (below): one
+  // /data.json fetch per session for the whole shell, not one per
+  // consumer. each consumer handles its own failure.
+  var dataJsonPromise = null;
+  function fetchDataJson() {
+    if (!dataJsonPromise) {
+      dataJsonPromise = fetch('/data.json').then(function (r) { return r.json(); });
+    }
+    return dataJsonPromise;
+  }
   var lyricsById = null; // id -> lyrics string, once /data.json loads
   var lyricsFetching = false;
   function fetchLyrics() {
     if (lyricsById || lyricsFetching) return;
     lyricsFetching = true;
-    fetch('/data.json').then(function (r) { return r.json(); }).then(function (list) {
+    fetchDataJson().then(function (list) {
       lyricsById = {};
       (Array.isArray(list) ? list : []).forEach(function (t) {
         if (t && t.id && t.lyrics) lyricsById[t.id] = t.lyrics;
@@ -831,7 +841,7 @@
   var fullRegistryPromise = null;
   function ensureFullRegistry() {
     if (fullRegistryPromise) return fullRegistryPromise;
-    fullRegistryPromise = fetch('/data.json').then(function (r) { return r.json(); }).then(function (list) {
+    fullRegistryPromise = fetchDataJson().then(function (list) {
       (Array.isArray(list) ? list : []).forEach(function (t) {
         if (!t || !t.id || !t.audio_url) return;
         var a = document.createElement('a');
@@ -1463,8 +1473,9 @@
   // artist rows on the index (ul.artist-rows) link to the artist page
   // — and also expand inline: the chevron (added by wireArtistRows,
   // so no-js clients never see a dead button) shows that artist's
-  // tracks under the row, from the full registry (ensureFullRegistry,
-  // one /data.json fetch per session, cached). the tracks render with
+  // tracks under the row, from the full registry (ensureFullRegistry —
+  // its /data.json fetch is shared with the lyrics preload, so one
+  // fetch per session). the tracks render with
   // playlistTrackRow, exactly like build-time rows, so tap-to-play,
   // long-press, the + button and paging all behave the same. the name
   // itself still goes to the artist page; only the chevron expands.
