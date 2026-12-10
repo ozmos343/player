@@ -22,6 +22,7 @@ import html
 import json
 import os
 import re
+import shutil
 import sqlite3
 import sys
 import unicodedata
@@ -1267,6 +1268,43 @@ for t in tracks:
 """
     with open(os.path.join(d, "index.html"), "w") as f:
         f.write(page)
+
+# ---- prune stale generated pages --------------------------------------
+# a deleted library entry leaves its generated page behind: build.py
+# writes pages for tracks in the library but never removed pages for
+# tracks that left it (the extraction's phase-2 cleanup deleted
+# test-track pages by hand). after every build, drop the per-item page
+# dirs whose track/artist/album is no longer in this build's library.
+# an artist page goes away only when the artist has no tracks left;
+# same for albums. only the three per-item dirs are pruned — section
+# and index pages (artists/, albums/, files/, settings/, recaps/,
+# playlists/, add/, root) are never touched, and a dir without an
+# index.html is not a generated page, so it is left alone.
+def prune_generated(subdir, live_slugs):
+    base = os.path.join(SRC, subdir)
+    removed = []
+    if not os.path.isdir(base):
+        return removed
+    for name in sorted(os.listdir(base)):
+        path = os.path.join(base, name)
+        if not os.path.isdir(path) or name in live_slugs:
+            continue
+        if not os.path.exists(os.path.join(path, "index.html")):
+            print(f"prune: leaving {subdir}/{name}/ alone (no index.html)", file=sys.stderr)
+            continue
+        shutil.rmtree(path)
+        removed.append(f"{subdir}/{name}/")
+    return removed
+
+
+pruned = []
+pruned += prune_generated("track", {t["slug"] for t in tracks})
+pruned += prune_generated("artist", set(artist_slug.values()))
+pruned += prune_generated("album", set(album_slug.values()))
+if pruned:
+    print(f"prune: removed {len(pruned)} stale generated page(s): {', '.join(pruned)}")
+else:
+    print("prune: nothing stale")
 
 print(f"built: {TOTAL_N} tracks ({SC_N} soundcloud, {len(su_v45)} suno v45, {len(su_pub)} suno published, {YT_N} youtube)")
 print("files:", sum(len(fs) for _, _, fs in os.walk(SRC)))
