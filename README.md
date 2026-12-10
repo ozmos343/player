@@ -4,6 +4,13 @@ web media player for oz's own music. every play tracked, year-end recaps.
 
 - library seed: 626 soundcloud tracks (on ec2 at audio.casuconsulto.click)
   + 605 published suno tracks (also on ec2, split suno/v45-originals + suno/published)
+- suno seed album art: every public suno track shows its real cover,
+  served from the audio host (suno/covers/&lt;clip&gt;.jpg, 1024px, fetched
+  from the suno cdn's image_large_ variant). the urls come from
+  ~/workspace/suno/ozmos.db (cover_image_url); fetch-suno-covers.py
+  downloads what's missing from the committed suno-covers.json cache
+  and uploads it to ec2 — the build reads the manifest only, never
+  fetches art itself. a track with no art keeps the placeholder.
 - no videos, no unpublished suno, no drive files, no gemini descriptions
 - a play counts once you've listened for 30 seconds (or heard the whole
   track, for tracks under 30s) — seeking past 30 seconds does not count.

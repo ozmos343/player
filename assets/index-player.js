@@ -563,9 +563,10 @@
   function updateMediaSession(t) {
     if (!('mediaSession' in navigator) || !t) return;
     try {
-      // artwork: the track's cover when it has one (an /add download),
-      // else the app icon — seed tracks have no cover art. without
-      // artwork the lock screen / control center shows a blank tile.
+      // artwork: the track's cover when it has one (an /add download
+      // or a suno seed track — soundcloud seeds have no art), else the
+      // app icon. without artwork the lock screen / control center
+      // shows a blank tile.
       var artwork = t.cover
         ? [{ src: t.cover }]
         : [{ src: '/assets/icon-512.png', sizes: '512x512' }];
@@ -835,8 +836,8 @@
     if (fsTitle) fsTitle.textContent = t ? t.title : 'nothing playing';
     if (fsArtist) fsArtist.textContent = t ? t.artist + (t.album ? ' · ' + t.album : '') + ' · ' + fmt(t.durationMs / 1000) : '';
     if (fsArtImg) {
-      // real cover art when the track has it (an /add download); the
-      // typographic panel otherwise.
+      // real cover art when the track has it (an /add download or a
+      // suno seed track); the typographic panel otherwise.
       if (t && t.cover) {
         fsArtImg.src = t.cover;
         fsArtImg.hidden = false;
