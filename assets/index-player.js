@@ -772,6 +772,58 @@
     renderFS();
   }
 
+  // ---- keybind actions ------------------------------------------------
+  // seek/volume/mute/queue/player toggles, shared by the keybind
+  // dispatcher below (and the buttons that already call some of them).
+  // seek mirrors the seek-bar handler: currentTime moves, lastTime
+  // follows (so the listen delta doesn't count the jump), and the
+  // position display updates at once.
+  function seekBy(sec) {
+    if (!currentId) return;
+    var nt = (audio.currentTime || 0) + sec;
+    if (nt < 0) nt = 0;
+    if (audio.duration && nt > audio.duration) nt = audio.duration;
+    audio.currentTime = nt;
+    lastTime = nt;
+    if (!fsScrubbing && fsSeek) fsSeek.value = nt;
+    if (fsElapsed) fsElapsed.textContent = fmt(nt);
+  }
+  function volumeStep(d) {
+    var v = Math.min(1, Math.max(0, (audio.volume || 0) + d));
+    audio.volume = v;
+    showToast('volume ' + Math.round(v * 100) + '%');
+  }
+  function toggleMute() {
+    audio.muted = !audio.muted;
+    showToast(audio.muted ? 'muted' : 'sound on');
+  }
+  function toggleQueue() {
+    if (sheetOpen()) closeSheet();
+    else openSheet();
+  }
+  function toggleFS() {
+    if (fsEl && !fsEl.hidden) closeFS();
+    else openFS();
+  }
+  // dispatch a keybind action id (from the stored map in
+  // assets/keybinds.js). 'openFilter' joins when the filter branch
+  // lands; the visualizer op joins with the lyrics-stage wiring.
+  function runKeybindAction(a) {
+    if (a === 'toggle') toggle();
+    else if (a === 'stop') stopTrack();
+    else if (a === 'prev') playPrev();
+    else if (a === 'next') playNext();
+    else if (a === 'shuffle') toggleShuffle();
+    else if (a === 'repeat') cycleRepeat();
+    else if (a === 'seekBack') seekBy(-5);
+    else if (a === 'seekFwd') seekBy(5);
+    else if (a === 'volDown') volumeStep(-0.1);
+    else if (a === 'volUp') volumeStep(0.1);
+    else if (a === 'mute') toggleMute();
+    else if (a === 'toggleQueue') toggleQueue();
+    else if (a === 'toggleFS') toggleFS();
+  }
+
   // ---- queue: the slide-up sheet ----------------------------------------
   // the sheet shows the FULL queue from the start: played tracks stay
   // visible before the current one, clickable to jump back to them; the
@@ -2161,19 +2213,30 @@
       closeChooser();
     }
     // desktop keyboard shortcuts: space/k play-pause, j previous,
-    // l next. global across the app, not just in the full-screen
-    // player — but never while typing: a keypress in a text field,
-    // the filter, a select, a checkbox/radio, or a contenteditable
-    // region is text or a control, not a command. modifier combos
-    // (ctrl/cmd/alt) are the browser's. space preventDefaults so it
-    // doesn't scroll the page or double-trigger a focused button
-    // (a space keydown on a focused play button would both fire
-    // this handler and click the button).
+    // l next, numpad, arrows, m/q/f — global across the app, not
+    // just in the full-screen player — but never while typing: a
+    // keypress in a text field, the filter, a select, a
+    // checkbox/radio, or a contenteditable region is text or a
+    // control, not a command. modifier combos (ctrl/cmd/alt) are
+    // the browser's. a matched bind preventDefaults so space and
+    // the arrows don't scroll the page or double-trigger a focused
+    // button (a space keydown on a focused play button would both
+    // fire this handler and click the button).
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     var kt = ev.target;
     if (kt && (kt.tagName === 'TEXTAREA' || kt.tagName === 'SELECT' || kt.isContentEditable ||
         (kt.closest && kt.closest('[contenteditable]:not([contenteditable="false"])')) ||
         (kt.tagName === 'INPUT' && kt.type !== 'range'))) return;
+    // custom keybinds (assets/keybinds.js): the stored map decides
+    // what a key does — rebinds, extra binds, the arrow/m/q/f
+    // defaults. with no stored map the registry returns the same
+    // defaults; only if keybinds.js failed to load does the
+    // hardcoded chain below run, exactly as before this change.
+    if (window.__keybinds && window.__keybinds.actionFor) {
+      var act = window.__keybinds.actionFor(ev);
+      if (act) { ev.preventDefault(); runKeybindAction(act); }
+      return;
+    }
     var k = ev.key && ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
     if (k === ' ' || k === 'k') { ev.preventDefault(); toggle(); }
     else if (k === 'j') { playPrev(); }

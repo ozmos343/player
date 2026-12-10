@@ -114,6 +114,10 @@
         refreshOzUI();
       });
     }
+    // custom keybinds editor (assets/keybinds.js): renders the op
+    // list into #keybind-list when this page has it. guarded — the
+    // editor is a no-op anywhere the section doesn't exist.
+    if (window.__keybindsEditor) window.__keybindsEditor.init();
     refreshOzUI();
   }
 
