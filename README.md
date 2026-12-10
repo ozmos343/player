@@ -157,6 +157,36 @@ segment (via:'share' + fingerprint-only events) is under `shared` in
 /stats. env: PLAYER_OZ_PASSCODE_HASH (sha256 of the /add passcode) is
 needed for /api/player/auth — set at deploy time, never in the repo.
 
+## remote control (postMessage)
+
+an external page (e.g. a phone remote) can drive the player with
+`window.postMessage`. the player listens for `{type:'laplaya', cmd, ...args}`
+and posts `{type:'laplaya', event:'state', ...}` back to the last
+controller on play, pause, track change, and after every accepted
+command (200ms settle).
+
+- origin: this origin, `*.casuconsulto.click`, `*.vercel.app` — same
+  policy as the 343 embed. anything else is ignored. never `*`.
+- commands: `play` [{id}] (resume, or play a track id from the
+  library), `pause`, `toggle`, `stop` (pause + rewind to 0), `next`,
+  `prev`, `seek` {seconds} (relative) or {position} (absolute),
+  `volume` {level} 0–1, `mute` [{muted}] (toggle when omitted),
+  `shuffle` [{on}], `repeat` [{mode}] or cycle, `queue` [{open}],
+  `fullscreen` [{open}], `filter`, `getState` (reply only).
+  unknown commands are ignored, never throw.
+- state event: `{type:'laplaya', event:'state', track:{track_id,
+  title, artist, source, cover_url, listen_url, short_url} | null,
+  is_playing, position, duration, queue:{position,total}, shuffle,
+  repeat}` — built from the track registry, same shape as the
+  now-playing heartbeat; ids are never derived client-side.
+- note: `audio.play()` needs a user gesture somewhere on the
+  controller page first (browser autoplay rules) — a remote play
+  before anyone has interacted with the player may be blocked.
+- history: this replaced the old `demo-command` channel (phone ->
+  projector -> this demo), which was never used and was deleted
+  Dec 10, 2026, from both `assets/index-player.js` and the track-page
+  `assets/player.js`. don't go looking for it.
+
 ## known gaps
 
 - the play-log and playlist POST endpoints are unauthenticated for now,
