@@ -143,9 +143,9 @@
       // build-time "added" flag): the only tracks the service library
       // holds, so the only ones deletable from the library ui.
       added: a.getAttribute('data-added') === '1',
-      // opaque short id (data-short, uuid v5 of the semantic id):
-      // the compact /listen/<uuid>/ link. the client never derives
-      // it — build.py bakes it into the row.
+      // opaque short id (data-short, 8-char base62 of the semantic
+      // id): the compact /listen/<short>/ link. the client never
+      // derives it — build.py bakes it into the row.
       shortId: a.getAttribute('data-short') || '',
       link: a,
     };
@@ -979,7 +979,7 @@
   function copyShortLink(id) {
     var t = tracks[id];
     if (!t || !t.shortId) return;
-    // the compact alternative: /listen/<uuid>/, same page and same
+    // the compact alternative: /listen/<short>/, same page and same
     // behavior as the semantic link, just opaque. the semantic link
     // stays the default copy target — this is the opt-in short form.
     var url = SITE_ORIGIN + '/listen/' + t.shortId + '/';
@@ -2382,7 +2382,7 @@
     openFS();
   }
   // the listen page body shows both link forms: copy link (semantic,
-  // the default) and copy short link (the opaque uuid form).
+  // the default) and copy short link (the 8-char opaque form).
   var listenCopy = document.getElementById('listen-copy');
   if (listenCopy && listenId) listenCopy.addEventListener('click', function () { copyLink(listenId); });
   var listenShortCopy = document.getElementById('listen-short-copy');

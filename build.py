@@ -20,6 +20,7 @@ Instance-specific hosts are env vars, defaulting to the live values:
 - PLAYER_SITE_URL (default https://tunes.casuconsulto.click) — og urls
   and every track/artist page url
 """
+import hashlib
 import html
 import json
 import os
@@ -469,20 +470,49 @@ print(f"suno match: {len(_sc_match)}/{len(sc_seed)} soundcloud tracks matched a 
       f"({len(_sc_match)} all upload/upload; { _sc_amb} ambiguous skipped) "
       f"— db {SUNO_DB} has {_db_n} songs ({_db_up} uploads), newest {_db_max}")
 
-# ---- short ids: opaque, uuid-shaped, deterministic -------------------
-# every track gets a short id (uuid-shaped, 8-4-4-4-12 lowercase hex)
-# in addition to its semantic id (sc:/suno:/yt:/yin:). it is derived
-# with uuid v5 (sha-1) from the semantic id under a fixed la.playa
-# namespace, so the same track always gets the same short id across
-# rebuilds — a random id per build would rot every shared short link,
-# and a committed mapping file would be one more thing to keep in sync
-# with the library. stable because semantic ids never change (they
-# are the source ids). collision-checked below: 1,460 tracks, 122 bits
-# of entropy — a collision would mean the hash is broken.
-SHORT_ID_NS = uuid.UUID("b22c032a-21a6-48cd-9257-fe92588a9237")
+# ---- short ids: opaque, short, deterministic -----------------------
+# every track gets a short id (8 alphanumeric chars, letters +
+# digits, no hyphens) in addition to its semantic id (sc:/suno:/
+# yt:/yin:). it is derived deterministically from the semantic id,
+# so the same track always gets the same short id across rebuilds —
+# a random id per build would rot every shared short link, and a
+# committed mapping file would be one more thing to keep in sync
+# with the library. scheme: sha-256 of the semantic id, first 6
+# bytes mod 62**8, base62-encoded (0-9A-Za-z), zero-padded to 8
+# chars. (the first attempt shipped Dec 10 00:08 as a 36-char uuid
+# v5 — oz's verdict: "those are not short ids, those are rather
+# long ids". the uuid form lives on as a legacy alias, below.)
+# collision math: 62**8 = 218,340,105,584,896 possible ids. with n
+# tracks the birthday-collision probability is ~n^2 / (2 * 62**8):
+# n = 1,460 -> ~5e-9 (about 1 in 200 million); n = 10,000 -> ~2e-7;
+# n = 100,000 -> ~2e-5. 8 chars holds the library with enormous
+# margin; the build still asserts uniqueness and fails loudly on
+# any collision — never silently ship a duplicate.
+B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def _b62(n, width):
+    s = ""
+    while n:
+        s = B62[n % 62] + s
+        n //= 62
+    return s.rjust(width, "0")
 
 
 def short_id_for(track_id):
+    digest = hashlib.sha256(track_id.encode("utf-8")).digest()
+    return _b62(int.from_bytes(digest[:6], "big") % 62**8, 8)
+
+
+# the 36-char uuid v5 ids that shipped Dec 10 00:08: kept only so
+# /listen/<uuid>/ keeps resolving — the uuid dir now serves a
+# redirect to the short form instead of a player page (see
+# write_uuid_redirect_page, below). computed on the fly, never
+# stored on the track dict or in data.json.
+SHORT_ID_NS = uuid.UUID("b22c032a-21a6-48cd-9257-fe92588a9237")
+
+
+def uuid_alias_for(track_id):
     return str(uuid.uuid5(SHORT_ID_NS, track_id))
 
 
@@ -490,7 +520,9 @@ for t in tracks:
     t["short_id"] = short_id_for(t["id"])
 _shorts = [t["short_id"] for t in tracks]
 assert len(set(_shorts)) == len(_shorts), "short id collision"
+assert all(re.fullmatch(r"[0-9A-Za-z]{8}", s) for s in _shorts), "short id not 8 alnum chars"
 assert not (set(_shorts) & {t["id"] for t in tracks}), "short id collides with a semantic id"
+assert not (set(_shorts) & {uuid_alias_for(t["id"]) for t in tracks}), "short id collides with a legacy uuid alias"
 
 with open(os.path.join(SRC, "data.json"), "w") as f:
     json.dump(tracks, f, indent=1)
@@ -507,7 +539,7 @@ with open(os.path.join(SRC, "api/player/_ids.js"), "w") as f:
 # (the /np bouncer command needs the art with the track); null when the
 # track has no cover (seed suno tracks) — the reader decides how to
 # render that, never the endpoint. short_id rides along so the
-# now-playing endpoint can serve the compact /listen/<uuid>/ url
+# now-playing endpoint can serve the compact /listen/<short>/ url
 # (short_url) next to the semantic listen_url.
 meta = {t["id"]: {"title": t["title"], "artist": t["artist"], "source": t["source"], "cover_url": t.get("cover_url"), "short_id": t["short_id"]} for t in tracks}
 with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
@@ -895,10 +927,11 @@ def track_li(t, search_extra, show_artist=False):
     # the source: soundcloud/suno downloads share their source with
     # seed tracks, so source alone cannot tell them apart.
     added_attr = ' data-added="1"' if t.get("added") else ""
-    # data-short carries the opaque short id (uuid v5 of the semantic
-    # id): the registry needs it to copy the compact /listen/<uuid>/
-    # link, and the short id must travel with the row, not be re-derived
-    # client-side (the client has no uuid v5).
+    # data-short carries the opaque short id (8-char base62 of the
+    # semantic id): the registry needs it to copy the compact
+    # /listen/<short>/ link, and the short id must travel with the
+    # row, not be re-derived client-side (the client has no sha-256
+    # of the semantic id handy, and must never guess the scheme).
     short_attr = f' data-short="{esc(t["short_id"])}"' if t.get("short_id") else ""
     album_attr = f' data-album="{esc(t.get("album") or "")}"' if t.get("album") else ""
     cover_attr = f' data-cover="{esc(t["cover_url"])}"' if t.get("cover_url") else ""
@@ -1561,20 +1594,24 @@ for t in tracks:
 # og image is the track cover when it has one, so a shared link
 # unfurls with the song's art.
 # every track ALSO gets an opaque short page at /listen/<short-id>/ —
-# a uuid-shaped id derived deterministically from the semantic id
+# an 8-char base62 id derived deterministically from the semantic id
 # (short_id_for, above), so the short link never rots across rebuilds.
 # the short page is the same page with its own og url; it still sets
 # window.__listenId to the semantic id, so the client loads the track
 # with no extra code — queue 1/1, no autoplay, media session,
 # back-to-library, and the no-js fallback are all identical by
-# construction. mechanism, chosen over a redirect page: a redirect
-# would give the no-js reader a hop instead of the track, and over an
-# api resolve: the page is static, so there is nothing to resolve at
-# runtime — the deploy already serves per-track dirs. cost is one
-# extra small page per track (2,920 listen pages total). the semantic
-# url stays the default copy target; the short link is the compact
-# alternative (copy short link in the row menu + both buttons on the
-# listen page).
+# construction. mechanism, chosen over a redirect page for the short
+# form: a redirect would give the no-js reader a hop instead of the
+# track, and over an api resolve: the page is static, so there is
+# nothing to resolve at runtime — the deploy already serves per-track
+# dirs. cost is one extra small page per track (2,920 listen pages
+# total, plus the legacy uuid redirects below). the semantic url stays
+# the default copy target; the short link is the compact alternative
+# (copy short link in the row menu + both buttons on the listen page).
+# the 36-char uuid v5 form that shipped Dec 10 00:08 is NOT a player
+# page anymore: its dir serves a redirect to the short form
+# (write_uuid_redirect_page), so links shared in that window keep
+# working without keeping the long id around as a copy target.
 def write_listen_page(t, dirname, og_url):
     d = os.path.join(SRC, "listen", dirname)
     os.makedirs(d, exist_ok=True)
@@ -1610,10 +1647,51 @@ def write_listen_page(t, dirname, og_url):
         f.write(page)
 
 
+def write_uuid_redirect_page(t, dirname, short_url):
+    # the 36-char uuid v5 short ids shipped Dec 10 00:08 and lived
+    # about an hour before oz called them "rather long ids". links
+    # shared in that window still resolve: the uuid dir serves a
+    # redirect to the short form instead of a player page. meta
+    # refresh covers no-js; location.replace keeps the redirect out
+    # of the back-button history; the og tags point at the short url
+    # so a shared link still unfurls with the track's art. this is
+    # deliberately not a player page — the uuid form is a legacy
+    # alias now, not a copy target.
+    d = os.path.join(SRC, "listen", dirname)
+    os.makedirs(d, exist_ok=True)
+    desc = f"{t['title']} — {t['artist']}. {dur(t['duration_ms'])}."
+    page = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>{esc(t['title'])} &mdash; {esc(t['artist'])} | la.playa</title>
+<meta name="description" content="{esc(desc)}" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="{esc(short_url)}" />
+<meta property="og:site_name" content="la.playa" />
+<meta property="og:title" content="{esc(t['title'])} &mdash; {esc(t['artist'])} | la.playa" />
+<meta property="og:description" content="{esc(desc)}" />
+<meta property="og:image" content="{esc(t.get('cover_url') or OG)}" />
+<meta http-equiv="refresh" content="0; url={esc(short_url)}" />
+<link rel="canonical" href="{esc(short_url)}" />
+</head>
+<body>
+<p>this link moved &mdash; <a href="{esc(short_url)}">continue to the track</a></p>
+<script>location.replace({json.dumps(short_url)});</script>
+</body>
+</html>
+"""
+    with open(os.path.join(d, "index.html"), "w") as f:
+        f.write(page)
+
+
 for t in tracks:
     write_listen_page(t, t["id"], f"{SITE}/listen/{t['id']}/")
     write_listen_page(t, t["short_id"], f"{SITE}/listen/{t['short_id']}/")
-print(f"listen: {len(tracks)} share pages x 2 forms ({2 * len(tracks)} pages)")
+    write_uuid_redirect_page(t, uuid_alias_for(t["id"]), f"{SITE}/listen/{t['short_id']}/")
+    write_uuid_redirect_page(t, uuid_alias_for(t["id"]), f"{SITE}/listen/{t['short_id']}/")
+print(f"listen: {len(tracks)} share pages x 2 forms + {len(tracks)} legacy uuid redirects ({3 * len(tracks)} pages)")
 
 # ---- prune stale generated pages --------------------------------------
 # a deleted library entry leaves its generated page behind: build.py
@@ -1645,9 +1723,10 @@ def prune_generated(subdir, live_slugs):
 
 pruned = []
 pruned += prune_generated("track", {t["slug"] for t in tracks})
-# listen pages live under two names per track (semantic id + short id),
-# so the live set is the union — a deleted track loses both pages.
-pruned += prune_generated("listen", {t["id"] for t in tracks} | {t["short_id"] for t in tracks})
+# listen pages live under three names per track (semantic id + short
+# id + legacy uuid alias), so the live set is the union — a deleted
+# track loses all three pages.
+pruned += prune_generated("listen", {t["id"] for t in tracks} | {t["short_id"] for t in tracks} | {uuid_alias_for(t["id"]) for t in tracks})
 pruned += prune_generated("artist", set(artist_slug.values()))
 pruned += prune_generated("album", set(album_slug.values()))
 if pruned:
