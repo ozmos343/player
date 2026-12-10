@@ -171,11 +171,25 @@
     var sel = document.getElementById('paletteSelect');
     if (sel) sel.value = value || '';
   }
+  // the "(current)" marker follows the applied theme. the static
+  // markup labels hub "(default)" — a stable fact, hub is the
+  // default theme — and no theme "(current)", because the marker is
+  // state, not identity. it is re-applied on every theme apply,
+  // including init, so a stored theme shows its marker on load.
+  var THEME_LABELS = { hub: 'Hub (default)', playa: 'Playa', bbs: 'BBS', terminal: 'Terminal' };
+  function markCurrentTheme(sel, value) {
+    for (var i = 0; i < sel.options.length; i++) {
+      var opt = sel.options[i];
+      var base = THEME_LABELS[opt.value] || opt.value;
+      opt.textContent = base + (opt.value === value ? ' (current)' : '');
+    }
+  }
   function applyTheme(name) {
     var value = THEMES.indexOf(name) > -1 ? name : THEME_DEFAULT;
     document.documentElement.dataset.theme = value;
     var sel = document.getElementById('themeSelect');
     if (sel) sel.value = value;
+    if (sel) markCurrentTheme(sel, value);
     var row = document.getElementById('paletteRow');
     if (row) row.hidden = !PALETTES[value];
     renderPaletteOptions(value);
