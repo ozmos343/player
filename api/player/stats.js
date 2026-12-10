@@ -1,37 +1,21 @@
 // GET /api/player/stats?year=2026|all — aggregate the play log.
 // public, no auth (read-only rollup of the public play log).
 // returns { ok, year, total_plays, total_seconds, distinct_tracks,
-//   top_tracks[], top_artists[], by_source{}, by_day[] }.
+//   top_tracks[], top_artists[], by_source{}, by_day[], shared{} }.
+// the top-level rollup is PERSONAL only: events tagged via:'share'
+// (sessions that started on a direct link — /listen/, /playlist/,
+// /track/, ?playing=) are visitors, not oz, so they are excluded here
+// and rolled up separately under `shared`, with the same shape
+// (total_plays, total_seconds, distinct_tracks, top_tracks,
+// top_artists, by_source, by_day). events with no via field are
+// personal — the whole pre-share log stays personal, no migration.
 // top lists are capped at 25; by_day is newest-first, capped at 90.
 
 const lib = require('./_lib');
 
-module.exports = async (req, res) => {
-  if (req.method !== 'GET') {
-    res.setHeader('Allow', 'GET');
-    return lib.sendError(res, 405, 'method not allowed');
-  }
-  const year = String(req.query.year || '2026');
-  if (year !== 'all' && !/^\d{4}$/.test(year)) {
-    return lib.sendError(res, 400, 'year must be yyyy or all');
-  }
-  if (!lib.kvConfigured()) return lib.sendError(res, 503, 'kv not configured');
-  let raw;
-  try {
-    raw = await lib.kv('LRANGE', lib.PLAYS_KEY, 0, lib.PLAYS_READ_CAP - 1);
-  } catch (e) {
-    return lib.sendError(res, e.status || 502, 'kv unavailable');
-  }
-  const events = [];
-  for (const item of raw || []) {
-    try {
-      const ev = JSON.parse(item);
-      if (!ev || typeof ev.track_id !== 'string' || typeof ev.ts !== 'string') continue;
-      if (year !== 'all' && !ev.ts.startsWith(year + '-')) continue;
-      events.push(ev);
-    } catch { /* skip bad entries */ }
-  }
-
+// roll one list of events into the stats shape: plays count only from
+// type 'play' (or missing) events, listen deltas add seconds only.
+function rollup(events) {
   let totalSeconds = 0;
   let totalPlays = 0;
   const trackMap = new Map();
@@ -59,10 +43,7 @@ module.exports = async (req, res) => {
   const topTracks = [...trackMap.values()].sort(byCount).slice(0, 25);
   const topArtists = [...artistMap.values()].sort(byCount).slice(0, 25);
   const byDay = [...dayMap.values()].sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, 90);
-
-  return lib.sendJson(res, 200, {
-    ok: true,
-    year,
+  return {
     total_plays: totalPlays,
     total_seconds: Math.round(totalSeconds),
     distinct_tracks: trackMap.size,
@@ -70,5 +51,47 @@ module.exports = async (req, res) => {
     top_artists: topArtists,
     by_source: sourceMap,
     by_day: byDay,
+  };
+}
+
+module.exports = async (req, res) => {
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    return lib.sendError(res, 405, 'method not allowed');
+  }
+  const year = String(req.query.year || '2026');
+  if (year !== 'all' && !/^\d{4}$/.test(year)) {
+    return lib.sendError(res, 400, 'year must be yyyy or all');
+  }
+  if (!lib.kvConfigured()) return lib.sendError(res, 503, 'kv not configured');
+  let raw;
+  try {
+    raw = await lib.kv('LRANGE', lib.PLAYS_KEY, 0, lib.PLAYS_READ_CAP - 1);
+  } catch (e) {
+    return lib.sendError(res, e.status || 502, 'kv unavailable');
+  }
+  const events = [];
+  for (const item of raw || []) {
+    try {
+      const ev = JSON.parse(item);
+      if (!ev || typeof ev.track_id !== 'string' || typeof ev.ts !== 'string') continue;
+      if (year !== 'all' && !ev.ts.startsWith(year + '-')) continue;
+      events.push(ev);
+    } catch { /* skip bad entries */ }
+  }
+
+  // visitor events (via:'share') are split off before the rollup: the
+  // top-level numbers stay oz's personal stats, and the share segment
+  // is reported separately so the data isn't lost.
+  const personal = events.filter((ev) => ev.via !== 'share');
+  const shared = events.filter((ev) => ev.via === 'share');
+  const p = rollup(personal);
+  const s = rollup(shared);
+
+  return lib.sendJson(res, 200, {
+    ok: true,
+    year,
+    ...p,
+    shared: s,
   });
 };
