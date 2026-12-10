@@ -221,6 +221,8 @@
   var fsArtist = document.getElementById('fs-artist');
   var fsArtTitle = document.getElementById('fs-art-title');
   var fsArtImg = document.getElementById('fs-art-img');
+  var fsViz = document.getElementById('fs-viz');
+  var fsVizBtn = document.getElementById('fs-viz-btn');
   var fsPlay = document.getElementById('fs-play');
   var fsPrev = document.getElementById('fs-prev');
   var fsNext = document.getElementById('fs-next');
@@ -815,7 +817,7 @@
   }
   // dispatch a keybind action id (from the stored map in
   // assets/keybinds.js). 'openFilter' joins when the filter branch
-  // lands; the visualizer op joins with the lyrics-stage wiring.
+  // lands.
   function runKeybindAction(a) {
     if (a === 'toggle') toggle();
     else if (a === 'stop') stopTrack();
@@ -830,7 +832,108 @@
     else if (a === 'mute') toggleMute();
     else if (a === 'toggleQueue') toggleQueue();
     else if (a === 'toggleFS') toggleFS();
+    else if (a === 'visualizer') toggleViz();
   }
+
+  // ---- visualizer (343 embed) ----------------------------------------
+  // the 343 infinity engine, embedded chrome-less at
+  // 343.casuconsulto.click/embed/, fills the full-screen player as a
+  // background layer when on — one background at a time, it replaces
+  // the art (the .fs-art panel hides under .viz-on). la.playa owns
+  // the AudioContext: when the visualizer is on it wraps
+  // <audio id="player"> in a MediaElementSource + analyser (fftSize
+  // 256, smoothing 0.82) and posts 128 frequency bins per frame at
+  // ~30fps to the iframe. the audio is cors-clean (caddy sends
+  // Access-Control-Allow-Origin for the player origins, and the
+  // <audio> carries crossorigin="anonymous") — without both halves
+  // the analyser outputs zeros. no audio degrades gracefully: the
+  // embed keeps moving on its generative scenes and decays to
+  // silence after 1.5s with no frames. the analyser is only created
+  // when the visualizer is actually used, never on a plain play.
+  var VIZ_URL = 'https://343.casuconsulto.click/embed/?embed=1&autovj=1&mouse=off';
+  var VIZ_ORIGIN = 'https://343.casuconsulto.click';
+  var vizOn = false;
+  var vizAudio = null; // {ctx, analyser, bins} once attempted; false = unsupported
+  var vizRaf = null;
+  var vizLastPost = 0;
+  var vizLoaded = false;
+  function vizPost(msg) {
+    if (!fsViz || !fsViz.contentWindow) return;
+    try { fsViz.contentWindow.postMessage(msg, VIZ_ORIGIN); } catch (e) {}
+  }
+  function ensureVizAudio() {
+    if (vizAudio !== null) return vizAudio || null;
+    try {
+      if (!window.AudioContext && !window.webkitAudioContext) { vizAudio = false; return null; }
+      var AC = window.AudioContext || window.webkitAudioContext;
+      var ctx = new AC();
+      var src = ctx.createMediaElementSource(audio);
+      var analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.82;
+      src.connect(analyser);
+      analyser.connect(ctx.destination);
+      vizAudio = { ctx: ctx, analyser: analyser, bins: new Uint8Array(analyser.frequencyBinCount) };
+    } catch (e) { vizAudio = false; return null; }
+    return vizAudio;
+  }
+  function vizTick(ts) {
+    vizRaf = null;
+    if (!vizOn || !fsEl || fsEl.hidden || audio.paused) return;
+    if (ts - vizLastPost >= 33) {
+      vizLastPost = ts;
+      var va = ensureVizAudio();
+      if (va) {
+        if (va.ctx.state === 'suspended') va.ctx.resume().catch(function () {});
+        va.analyser.getByteFrequencyData(va.bins);
+        vizPost({ type: '343-viz', cmd: 'audio', data: va.bins.slice() });
+      }
+    }
+    vizRaf = requestAnimationFrame(vizTick);
+  }
+  function vizStartLoop() {
+    if (vizRaf !== null || !vizOn) return;
+    vizLastPost = 0;
+    vizRaf = requestAnimationFrame(vizTick);
+  }
+  function vizStopLoop() {
+    if (vizRaf !== null) { cancelAnimationFrame(vizRaf); vizRaf = null; }
+  }
+  function setViz(on) {
+    vizOn = !!on;
+    if (fsEl) fsEl.classList.toggle('viz-on', vizOn);
+    if (fsVizBtn) fsVizBtn.setAttribute('aria-pressed', vizOn ? 'true' : 'false');
+    if (!vizOn) {
+      vizStopLoop();
+      vizPost({ type: '343-viz', cmd: 'pause' });
+      if (fsViz) fsViz.hidden = true;
+      showToast('visualizer off');
+      return;
+    }
+    if (fsViz) {
+      if (!fsViz.src) fsViz.src = VIZ_URL;
+      fsViz.hidden = false;
+    }
+    if (vizLoaded) vizPost({ type: '343-viz', cmd: 'resume' });
+    if (!audio.paused) { ensureVizAudio(); vizStartLoop(); }
+    showToast('visualizer on');
+  }
+  function toggleViz() { setViz(!vizOn); }
+  if (fsViz) {
+    fsViz.addEventListener('load', function () {
+      vizLoaded = true;
+      if (vizOn) vizPost({ type: '343-viz', cmd: 'resume' });
+    });
+  }
+  if (fsVizBtn) fsVizBtn.addEventListener('click', function () { toggleViz(); });
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== VIZ_ORIGIN) return;
+    var msg = ev.data || {};
+    if (msg.type !== '343-viz') return;
+    if (msg.event === 'ready') vizLoaded = true;
+    // 'error' events carry the embed's failure message; nothing to
+    // do here — the viz just stays dark and the art is one toggle away.
+  });
 
   // ---- remote control (/remote/ page -> this session) ---------------
   // postMessage can't reach across devices, so the server is the
@@ -1098,10 +1201,19 @@
     // chaining to the body at the top/bottom. released in closeFS.
     document.documentElement.classList.add('fs-open');
     renderFS();
+    if (vizOn) {
+      if (fsViz) fsViz.hidden = false;
+      if (vizLoaded) vizPost({ type: '343-viz', cmd: 'resume' });
+      if (!audio.paused) vizStartLoop();
+    }
   }
   function closeFS() {
     if (fsEl) fsEl.hidden = true;
     document.documentElement.classList.remove('fs-open');
+    if (vizOn) {
+      vizStopLoop();
+      vizPost({ type: '343-viz', cmd: 'pause' });
+    }
     // /listen/<id>/ pages are one song, not the library: closing the
     // player goes back to the library home instead of revealing the
     // bare listen page. the pathname check (not a flag) stays right
@@ -2193,6 +2305,12 @@
     startNowHeartbeat();
     postNowPlaying(false);
     postLaPlayaState();
+    if (vizOn) {
+      var va = ensureVizAudio();
+      if (va && va.ctx.state === 'suspended') va.ctx.resume().catch(function () {});
+      if (vizLoaded) vizPost({ type: '343-viz', cmd: 'resume' });
+      vizStartLoop();
+    }
   });
   audio.addEventListener('pause', function () {
     lastTime = null;
@@ -2202,6 +2320,10 @@
     stopNowHeartbeat();
     postNowPlaying(false);
     postLaPlayaState();
+    if (vizOn) {
+      vizStopLoop();
+      vizPost({ type: '343-viz', cmd: 'pause' });
+    }
   });
   audio.addEventListener('ended', function () {
     finishTrack();
