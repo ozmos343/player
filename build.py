@@ -697,6 +697,11 @@ ul.tracks li.playing::before{content:"▶";color:var(--green);flex:none}
    pattern is right for it): its items that need js (filter, select
    all) simply do nothing without it, and settings is a plain link. */
 .topbar{position:sticky;top:0;z-index:65;display:flex;align-items:center;gap:12px;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;margin:0 -16px}
+#oz-prompt{display:flex;gap:10px;align-items:center;background:var(--pane);border-bottom:1px solid var(--cyan);padding:8px 16px;font-size:13px}
+#oz-prompt span{flex:1}
+#oz-prompt button{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:6px 12px;min-height:36px}
+#oz-prompt button:hover{border-color:var(--green);color:var(--green)}
+#oz-prompt #oz-prompt-x{border-color:var(--line);color:var(--muted);padding:6px 10px}
 .wordmark{color:var(--green);font-size:28px;letter-spacing:.04em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:flick 9s infinite}
 .wordmark:hover{color:var(--green);text-decoration:none}
 .wordmark a{color:var(--green);text-decoration:none}
@@ -1192,7 +1197,8 @@ def site_header(with_more=False, wordmark_h1=False):
             f'<a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a>'
             f'<a href="/now/">now playing</a>'
             f'</nav><label for="nav-toggle" class="drawer-backdrop" aria-hidden="true"></label>'
-            f'{wm}{more}</header>')
+            f'{wm}{more}</header>'
+            f'<div id="oz-prompt" hidden><span>this browser has logged in as oz before — log in so your plays count as yours?</span><button id="oz-prompt-go" type="button">log in</button><button id="oz-prompt-x" type="button" aria-label="dismiss">&times;</button></div>')
 
 
 def filter_input():
@@ -1357,8 +1363,8 @@ def player_chrome():
 <script>window.__addService = {json.dumps(ADD_SERVICE_URL)};</script>
 <script defer src="/assets/keybinds.js"></script>
 <script defer src="/assets/appearance.js"></script>
-<script>window.DIRECTION04_QUIET_SEL = ".topbar, #nowbar, ul.tracks, details.group, .artist-row, #fs, #qsheet, .drawer, #appearance, #selbar, .queue";</script>
-<script defer src="/assets/glyph-field.js" data-quiet-sel=".topbar, #nowbar, ul.tracks, details.group, .artist-row, #fs, #qsheet, .drawer, #appearance, #selbar, .queue"></script>
+<script>window.DIRECTION04_QUIET_SEL = ".topbar, #oz-prompt, #nowbar, ul.tracks, details.group, .artist-row, #fs, #qsheet, .drawer, #appearance, #selbar, .queue";</script>
+<script defer src="/assets/glyph-field.js" data-quiet-sel=".topbar, #oz-prompt, #nowbar, ul.tracks, details.group, .artist-row, #fs, #qsheet, .drawer, #appearance, #selbar, .queue"></script>
 <script defer src="/assets/living-background.js"></script>
 <script defer src="/assets/index-player.js"></script>
 <script defer src="/assets/add.js"></script>

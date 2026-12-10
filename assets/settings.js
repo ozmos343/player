@@ -12,6 +12,7 @@
   var LS_TAP = 'player:tapAction';
   var LS_OPEN = 'player:openPlayer';
   var LS_OZ_TOKEN = 'player:ozToken';
+  var LS_KNOWN_OZ = 'player:knownOz'; // this browser has logged in as oz before — the shell offers a login prompt on later visits, never auto-login
 
   // oz login: a passcode in /settings/ marks this device as oz. the
   // token from /api/player/auth lives in localstorage and rides along
@@ -88,7 +89,12 @@
         }).then(function (r) { return r.json().then(function (d) { return { status: r.status, d: d }; }); })
           .then(function (out) {
             if (out.status === 200 && out.d && out.d.token) {
-              try { window.localStorage.setItem(LS_OZ_TOKEN, out.d.token); } catch (e) {}
+              try {
+                window.localStorage.setItem(LS_OZ_TOKEN, out.d.token);
+                // mark this browser as oz's — later visits with no
+                // token get a "log in?" prompt, never an auto-login.
+                window.localStorage.setItem(LS_KNOWN_OZ, '1');
+              } catch (e) {}
               input.value = '';
               if (msg) msg.textContent = '';
               refreshOzUI();

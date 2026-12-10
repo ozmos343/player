@@ -16,6 +16,7 @@
 // usage: open /remote/ on the phone, log in once, tap controls.
 (function () {
   var LS_OZ_TOKEN = 'player:ozToken';
+  var LS_KNOWN_OZ = 'player:knownOz'; // this browser has logged in as oz before — the shell offers a login prompt on later visits, never auto-login
   var POLL_MS = 5000;
   var stateTimer = null;
   var lastVolSent = 0;
@@ -179,7 +180,12 @@
         }).then(function (r) { return r.json().then(function (d) { return { status: r.status, d: d }; }); })
           .then(function (out) {
             if (out.status === 200 && out.d && out.d.token) {
-              try { window.localStorage.setItem(LS_OZ_TOKEN, out.d.token); } catch (e) {}
+              try {
+                window.localStorage.setItem(LS_OZ_TOKEN, out.d.token);
+                // mark this browser as oz's — later visits with no
+                // token get a "log in?" prompt, never an auto-login.
+                window.localStorage.setItem(LS_KNOWN_OZ, '1');
+              } catch (e) {}
               input.value = '';
               if (msg) msg.textContent = '';
               showMain();

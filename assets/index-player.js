@@ -435,6 +435,39 @@
     return f;
   }
 
+  // ---- known-oz login prompt -----------------------------------------
+  // when this browser has logged in as oz before (localstorage
+  // player:knownOz, set on any successful login in /settings/ or
+  // /remote/), and it currently holds no oz token, offer to log in —
+  // never auto-login. the prompt is a dismissible banner under the
+  // topbar, shown at most once per browser session, and never on
+  // /settings/ itself (the passcode form is right there). logging out
+  // deliberately does NOT clear the flag: the offer is the point.
+  var KNOWN_OZ_KEY = 'player:knownOz';
+  var OZ_PROMPT_SHOWN_KEY = 'player:ozPromptShown';
+  function knownOz() {
+    try { return window.localStorage.getItem(KNOWN_OZ_KEY) === '1'; } catch (e) { return false; }
+  }
+  function hideOzPrompt() {
+    var el = document.getElementById('oz-prompt');
+    if (el) el.hidden = true;
+  }
+  function maybeShowOzPrompt() {
+    var el = document.getElementById('oz-prompt');
+    if (!el || ozToken() || !knownOz()) return;
+    try { if (window.sessionStorage.getItem(OZ_PROMPT_SHOWN_KEY)) return; } catch (e) {}
+    if ((window.location.pathname || '').indexOf('/settings/') === 0) return;
+    el.hidden = false;
+    try { window.sessionStorage.setItem(OZ_PROMPT_SHOWN_KEY, '1'); } catch (e) {}
+  }
+  (function () {
+    var go = document.getElementById('oz-prompt-go');
+    if (go) go.addEventListener('click', function () { hideOzPrompt(); spaNavigate('/settings/', true); });
+    var x = document.getElementById('oz-prompt-x');
+    if (x) x.addEventListener('click', hideOzPrompt);
+  })();
+  maybeShowOzPrompt();
+
   // ---- tracking (same semantics as assets/player.js) -----------------
   function playThreshold() {
     var t = currentId && tracks[currentId];
@@ -2753,6 +2786,9 @@
         try { history.pushState({ spa: true, url: url }, '', url); } catch (e) { /* ignore */ }
       }
       afterSwap();
+      // the login prompt never sits on the settings page — the
+      // passcode form is right there.
+      if ((window.location.pathname || '').indexOf('/settings/') === 0) hideOzPrompt();
     }).catch(function () {
       // anything unexpected — a failed fetch, a page without the
       // shell — falls back to a full load, so navigation never
