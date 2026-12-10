@@ -67,6 +67,27 @@
   if (!audio) return;
   var SITE_ORIGIN = window.location.origin;
 
+  // ---- /add service: delete downloaded tracks -------------------------
+  // the service url is baked into the shell by build.py
+  // (window.__addService, in player_chrome). auth is the /add passcode
+  // session cookie — the same session the /add page itself uses, and
+  // the same probe it uses: GET /api/queue with credentials; 200 means
+  // this browser holds a live session, anything else means it doesn't.
+  // one probe at load, no retry loop. the delete entry is offered only
+  // when authed, and only for downloaded tracks (data-added) — seed
+  // tracks are never in the service library, so the service would 404
+  // them anyway. when the session dies mid-visit (401 on delete) the
+  // flag flips off, so the entry stops being offered.
+  var ADD_SERVICE = (window.__addService || '').replace(/\/+$/, '');
+  var addAuthed = false;
+  function checkAddAuth() {
+    if (!ADD_SERVICE) return;
+    fetch(ADD_SERVICE + '/api/queue', { credentials: 'include' })
+      .then(function (r) { addAuthed = !!r.ok; })
+      .catch(function () { addAuthed = false; });
+  }
+  checkAddAuth();
+
   // ---- settings (localstorage, per device — a ui preference, not data) --
   // read-only here: the controls live on /settings/ (assets/settings.js).
   var LS_TAP = 'player:tapAction';
@@ -118,6 +139,10 @@
       source: src,
       sunoClip: clip,
       onSuno: src === 'suno' || !!clip,
+      // downloaded via /add (data-added, baked by build.py from the
+      // build-time "added" flag): the only tracks the service library
+      // holds, so the only ones deletable from the library ui.
+      added: a.getAttribute('data-added') === '1',
       link: a,
     };
     if (!t.id || !t.audioUrl) return;
@@ -140,6 +165,7 @@
       existing.source = t.source;
       existing.sunoClip = t.sunoClip;
       existing.onSuno = t.onSuno;
+      existing.added = t.added;
       addPlusButton(a, t.id);
       return;
     }
@@ -1321,6 +1347,12 @@
       ['copy track link', function () { closeCtx(); copyLink(id); }],
       ['select', function () { closeCtx(); enterSelect(id); }],
     ];
+    // delete is offered only for downloaded tracks and only while this
+    // browser holds a live /add passcode session — visitors never see
+    // the entry at all, not even a disabled one.
+    if (t.added && addAuthed) {
+      items.push(['delete from library', function () { closeCtx(); deleteLibraryTrack(id); }]);
+    }
     items.forEach(function (it) {
       var b = document.createElement('button');
       b.type = 'button';
@@ -1334,6 +1366,69 @@
     var top = Math.max(8, Math.min(y || 8, window.innerHeight - hgt - 8));
     ctxEl.style.left = left + 'px';
     ctxEl.style.top = top + 'px';
+  }
+
+  // ---- delete a downloaded track --------------------------------------
+  // the same call as /add's delete button (assets/add.js): a native
+  // confirm showing the title — the row under the finger shifts after
+  // a delete, so the title in the dialog is the check against a
+  // mis-tap — then POST /api/delete with the session cookie. the row
+  // comes out of the dom only after the service confirms, and the
+  // group count drops by one. the track is gone from the built library
+  // on the next rebuild; the client never rewrites the index. the
+  // registry entry stays (detached link): visibleIds() already drops
+  // it via isConnected, and a queued or playing reference still
+  // resolves instead of breaking lookups.
+  function bumpGroupCount(li) {
+    var d = li && li.closest('details.group');
+    var c = d && d.querySelector('summary .count');
+    if (!c) return; // flat lists (artist / album / files) show no count
+    var m = c.textContent.match(/(\d+)/);
+    if (!m) return;
+    var n = Math.max(0, parseInt(m[1], 10) - 1);
+    c.textContent = '(' + n + (n === 1 ? ' track)' : ' tracks)');
+  }
+  function deleteLibraryTrack(id) {
+    var t = tracks[id];
+    if (!t || !t.added || !ADD_SERVICE) return;
+    if (!window.confirm('delete "' + (t.title || id) + '" from the library? the mp3 and cover are removed from the disk.')) return;
+    fetch(ADD_SERVICE + '/api/delete', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id }),
+    }).then(function (r) {
+      return r.json().then(function (d) { return { status: r.status, body: d }; });
+    }).then(function (res) {
+      var d = res.body || {};
+      if (d.error) {
+        // the service error, verbatim. a 401 also means the session is
+        // gone, so the entry stops being offered until a fresh login.
+        if (res.status === 401) addAuthed = false;
+        showToast(d.error);
+        return;
+      }
+      var li = t.link && t.link.closest('li');
+      if (li) {
+        bumpGroupCount(li);
+        if (li.parentNode) li.parentNode.removeChild(li);
+      }
+      if (selected[id]) { delete selected[id]; updateSelbar(); }
+      // drop it from the in-memory queue so next never loads a deleted
+      // file; the playing track itself is left alone if it was this one.
+      var qi = queue.indexOf(id);
+      if (qi > -1) {
+        queue.splice(qi, 1);
+        if (qi <= queuePos) queuePos -= 1;
+        if (baseQueue) {
+          var bi = baseQueue.indexOf(id);
+          if (bi > -1) baseQueue.splice(bi, 1);
+        }
+        updateNbQpos();
+        renderQueueSheet();
+      }
+      showToast('deleted ' + (t.title || id) + '.');
+    }).catch(function () { showToast('could not delete it — try again.'); });
   }
 
   // ---- multi-select --------------------------------------------------------
