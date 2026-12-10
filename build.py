@@ -993,7 +993,12 @@ ul.artist-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column
 #fs .fs-top,#fs .fs-mid,#fs .fs-bottom{max-width:1100px}
 #fs .fs-seek{max-width:none}
 #fs .fs-mid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:32px;align-items:center;align-content:safe center}
-#fs .fs-mid .fs-art{grid-row:1 / span 4;grid-column:1;margin:8px 0;aspect-ratio:1/1;min-height:56vh;display:flex;flex-direction:column;align-items:center;justify-content:center}
+/* art panel: clamp to its grid track — aspect-ratio:1/1 from
+   min-height:56vh otherwise outgrows the 5fr column on wide screens,
+   and the viz iframe (which fills the panel's border box) then
+   reaches into the lyrics column. max-width bends the ratio a
+   little; the 32px column gap stays intact. */
+#fs .fs-mid .fs-art{grid-row:1 / span 4;grid-column:1;margin:8px 0;aspect-ratio:1/1;min-height:56vh;max-width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #fs .fs-mid .fs-art span{min-width:0;max-width:100%}
 .fs-art img{max-height:56vh}
 #fs-lyrics pre{max-height:56vh}
@@ -1240,7 +1245,7 @@ def settings_markup():
 <div class="set-row"><label for="themeSelect">theme</label>
 <select id="themeSelect">
 <option value="hub">Hub (default)</option>
-<option value="playa">Playa (current)</option>
+<option value="playa">Playa</option>
 <option value="bbs">BBS</option>
 <option value="terminal">Terminal</option>
 </select></div>
