@@ -293,6 +293,35 @@
     toastTimer = setTimeout(function () { toastEl.hidden = true; }, 2500);
   }
 
+  // ---- shared-session flag -------------------------------------------
+  // entry-based: there is no login on play events, so the url you came
+  // in on is the only honest signal. a session that starts on a direct
+  // link (/listen/, /playlist/, /track/, or ?playing=<id>) is a visitor
+  // session: its play events and listen deltas carry via:'share' and
+  // stay out of oz's personal stats (the server splits them into a
+  // separate `shared` segment). the flag lives in memory for the
+  // session — it survives spa navigation from a share page into the
+  // library — and in sessionStorage as belt-and-braces for a refresh.
+  // a session never flips from shared to personal mid-way; a fresh
+  // load of / in a new tab starts personal.
+  // tradeoff, by design: if oz himself opens his own share link and
+  // listens, that listen lands in the shared bucket, not his personal
+  // stats. listening via the library always counts as personal.
+  var SHARED_KEY = 'player:viaShare';
+  var viaShare = false;
+  try {
+    if (window.sessionStorage.getItem(SHARED_KEY) === '1') viaShare = true;
+  } catch (e) { /* private mode: memory only */ }
+  if (!viaShare) {
+    var entryPath = window.location.pathname || '';
+    var playingParam = '';
+    try { playingParam = new URLSearchParams(window.location.search).get('playing') || ''; } catch (e) { playingParam = ''; }
+    if (/^\/(listen|playlist|track)\//.test(entryPath) || playingParam) viaShare = true;
+    if (viaShare) {
+      try { window.sessionStorage.setItem(SHARED_KEY, '1'); } catch (e) { /* private mode */ }
+    }
+  }
+
   // ---- tracking (same semantics as assets/player.js) -----------------
   function playThreshold() {
     var t = currentId && tracks[currentId];
@@ -304,7 +333,9 @@
     var delta = Math.round(listened) - reported;
     if (delta < 1 || !currentId) return;
     reported += delta;
-    var body = JSON.stringify({ track_id: currentId, listened_seconds: delta });
+    var payload = { track_id: currentId, listened_seconds: delta };
+    if (viaShare) payload.via = 'share';
+    var body = JSON.stringify(payload);
     if (beacon && navigator.sendBeacon) {
       navigator.sendBeacon('/api/player/listen', new Blob([body], { type: 'application/json' }));
     } else {
@@ -322,10 +353,12 @@
     // play event never double-counts time the server already has.
     var delta = Math.round(listened) - reported;
     reported = Math.round(listened);
+    var payload = { track_id: currentId, listened_seconds: delta };
+    if (viaShare) payload.via = 'share';
     fetch('/api/player/play', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ track_id: currentId, listened_seconds: delta }),
+      body: JSON.stringify(payload),
     }).catch(function () {});
   }
   function maybeLogPlay() {
