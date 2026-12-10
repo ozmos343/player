@@ -749,6 +749,24 @@ ul.tracks li.pg-hidden{display:none}
 #settings input[type=radio],#settings input[type=checkbox]{accent-color:#00ff66;width:18px;height:18px}
 #settings button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:36px}
 #settings button:hover{border-color:#00ff66;color:#00ff66}
+/* custom keybinds editor (assets/keybinds.js renders the rows) */
+#keybinds{margin:24px 0;border:1px dashed #333;padding:12px 16px}
+#keybinds h2{margin:0 0 8px;border:0}
+.kb-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.kb-label{width:190px;color:#9aa79f}
+.kb-binds{display:flex;gap:6px;flex-wrap:wrap}
+.kb-chip{display:inline-flex}
+.kb-chip button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:4px 10px;min-height:32px}
+.kb-chip button:hover{border-color:#00ff66;color:#00ff66}
+.kb-chip .kb-del{border-left:0;color:#ff5d8f}
+.kb-chip.kb-capturing button{border-color:#ff5d8f;color:#ff5d8f}
+.kb-add,.kb-reset{background:transparent;color:#9aa79f;border:1px solid #333;font:inherit;cursor:pointer;padding:4px 10px;min-height:32px}
+.kb-add:hover,.kb-reset:hover{border-color:#00ff66;color:#00ff66}
+.kb-fixed-note{color:#9aa79f;font-size:12px}
+.kb-warn{color:#ff5d8f}
+.kb-warn button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:4px 10px;min-height:32px;margin-left:8px}
+.kb-reset-all{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:6px 12px;min-height:36px;margin-top:8px}
+.kb-reset-all:hover{border-color:#00ff66;color:#00ff66}
 /* full-screen player overlay — jetaudio-like: back nav on top, song
    info + art in the middle (scrolls), controls anchored to the bottom
    and always visible. the queue is NOT listed here: it lives in the
@@ -1128,7 +1146,13 @@ def settings_markup():
 <h2>keyboard shortcuts</h2>
 <p class="sub">space or k — play / pause<br>j — previous track<br>l — next track</p>
 <p class="sub">numpad: 5 — play / pause · 4 — previous · 6 — next<br>numpad 0 — stop · * — shuffle · + — repeat</p>
+<p class="sub">← / → — seek 5 seconds · ↑ / ↓ — volume<br>m — mute · q — queue · f — full-screen player</p>
 <p class="sub">shortcuts don't fire while you're typing in a text field.</p>
+</section>
+<section id="keybinds">
+<h2>custom keybinds</h2>
+<p class="sub">click a key to change it — press any key, esc cancels. + adds another key for the same thing. the list above shows the defaults; these are the keys in use right now. escape always closes things and can't be rebound.</p>
+<div id="keybind-list"></div>
 </section>
 <section id="oz-login">
 <h2>this device is oz</h2>
@@ -1204,6 +1228,7 @@ def player_chrome():
 <button id="sel-cancel" type="button">cancel</button>
 </div>
 <script>window.__addService = {json.dumps(ADD_SERVICE_URL)};</script>
+<script defer src="/assets/keybinds.js"></script>
 <script defer src="/assets/index-player.js"></script>
 <script defer src="/assets/add.js"></script>
 <script defer src="/assets/settings.js"></script>
