@@ -1686,8 +1686,53 @@
   }
 
   // ---- filter (moved here from the inline script, so artist pages get it) --
+  function currentQuery() {
+    return filterInput ? filterInput.value.trim().toLowerCase() : '';
+  }
+  // clearing the query restores the group open states from the
+  // snapshot taken when the query started — the row pass below
+  // would otherwise close every group on clear, which is not the
+  // user's prior state. the snapshot is per page: after a
+  // navigation the view-state restore owns the open states instead.
+  var filterPrevQ = '';
+  var filterGroupSnapshot = null; // {path, groups:{data-group:bool}}
   function applyFilter() {
-    var q = filterInput ? filterInput.value.trim().toLowerCase() : '';
+    var q = currentQuery();
+    if (q && !filterPrevQ) {
+      filterGroupSnapshot = { path: window.location.pathname, groups: {} };
+      document.querySelectorAll('details.group[data-group]').forEach(function (sec) {
+        filterGroupSnapshot.groups[sec.getAttribute('data-group')] = !!sec.open;
+      });
+    }
+    if (!q) {
+      // query cleared: collapse any rows the filter expanded, and
+      // forget per-query "the user collapsed this" marks.
+      document.querySelectorAll('ul.artist-rows li.artist-row[data-filter-expanded]').forEach(function (li) {
+        expandArtistRow(li, { fromFilter: true });
+      });
+      document.querySelectorAll('ul.artist-rows li.artist-row[data-filter-collapsed]').forEach(function (li) {
+        delete li.dataset.filterCollapsed;
+      });
+    } else {
+      // expand artist rows whose TRACKS match (data-tracks), so the
+      // matching track rows exist to be filtered — a track title has
+      // to find the track itself, not just its artist's row.
+      // artist-name-only matches show the row as before, without
+      // expanding. expansions are async (one shared registry fetch);
+      // the rows get filtered again once they land (see the .then()
+      // in expandArtistRow).
+      document.querySelectorAll('ul.artist-rows li.artist-row').forEach(function (li) {
+        if ((li.getAttribute('data-tracks') || '').indexOf(q) === -1) return;
+        if (li.querySelector(':scope > ul.artist-tracks')) return;
+        if (li.dataset.filterCollapsed === q) return;
+        expandArtistRow(li, { fromFilter: true });
+      });
+    }
+    filterPrevQ = q;
+    applyFilterRows();
+  }
+  function applyFilterRows() {
+    var q = currentQuery();
     document.querySelectorAll('ul.tracks').forEach(function (ul) {
       var sec = ul.closest('details.group');
       var hit = false;
@@ -1703,7 +1748,8 @@
       if (q) clearPaging(ul); // filtered: show every match
       else if (!sec || sec.open) applyPaging(ul);
     });
-    // artist rows on the index (ul.artist-rows): filter by artist name.
+    // artist rows on the index (ul.artist-rows): filter by artist name
+    // or by any of the artist's track titles (data-tracks).
     // the soundcloud section is a details.group like the rest now, so
     // the filter opens it on a match and hides it on a miss — the same
     // as the track groups above. with no query the open state is the
@@ -1711,7 +1757,7 @@
     document.querySelectorAll('ul.artist-rows').forEach(function (ul) {
       var hit = false;
       ulRows(ul).forEach(function (li) {
-        var show = !q || (li.getAttribute('data-title') || '').indexOf(q) > -1;
+        var show = !q || (li.getAttribute('data-title') || '').indexOf(q) > -1 || (li.getAttribute('data-tracks') || '').indexOf(q) > -1;
         li.style.display = show ? '' : 'none';
         if (show) hit = true;
       });
@@ -1723,6 +1769,15 @@
         if (q) sec.open = hit;
       }
     });
+    // clearing the query restores the group open states from the
+    // snapshot taken when the query started (above) — the track
+    // loop would otherwise close every group on clear.
+    if (!q && filterGroupSnapshot && filterGroupSnapshot.path === window.location.pathname) {
+      document.querySelectorAll('details.group[data-group]').forEach(function (sec) {
+        var g = sec.getAttribute('data-group');
+        if (Object.prototype.hasOwnProperty.call(filterGroupSnapshot.groups, g)) sec.open = filterGroupSnapshot.groups[g];
+      });
+    }
   }
   // the filter listener is attached by refreshPageEls (controls section
   // below, and again after every content swap) — one place owns it, so
@@ -1860,7 +1915,7 @@
     st.artists = [];
     document.querySelectorAll('ul.artist-rows li.artist-row').forEach(function (li) {
       var btn = li.querySelector('.artist-expand');
-      if (btn && btn.getAttribute('aria-expanded') === 'true') st.artists.push(artistRowKey(li));
+      if (btn && btn.getAttribute('aria-expanded') === 'true' && !li.dataset.filterExpanded) st.artists.push(artistRowKey(li));
     });
     st.scroll = window.scrollY || 0;
     try { window.sessionStorage.setItem(VIEW_KEY, JSON.stringify(viewState)); } catch (e) { /* private mode */ }
@@ -1907,7 +1962,8 @@
       head.appendChild(a);
     });
   }
-  function expandArtistRow(li) {
+  function expandArtistRow(li, opts) {
+    opts = opts || {};
     var btn = li.querySelector('.artist-expand');
     var artist = li.getAttribute('data-artist') || '';
     var source = li.getAttribute('data-source') || '';
@@ -1922,6 +1978,12 @@
         btn.setAttribute('aria-label', 'show tracks by ' + artist);
       }
       li.classList.remove('artist-open');
+      // a row the filter expanded stops being a filter expansion
+      // when it closes; a row the user closed by hand while a query
+      // is active stays closed for that query — the filter won't
+      // pop it back open until the query changes.
+      delete li.dataset.filterExpanded;
+      if (!opts.fromFilter && currentQuery()) li.dataset.filterCollapsed = currentQuery();
       saveViewState();
       return Promise.resolve();
     }
@@ -1937,6 +1999,10 @@
       btn.setAttribute('aria-label', 'hide tracks by ' + artist);
     }
     li.classList.add('artist-open');
+    // filter-driven expansions are not the user's view state: they
+    // are never saved (saveViewState skips them) and clearing the
+    // query collapses exactly these rows again.
+    if (opts.fromFilter) li.dataset.filterExpanded = '1';
     saveViewState();
     return ensureFullRegistry().then(function () {
       // the row may have been collapsed or left while loading.
@@ -1958,6 +2024,12 @@
       reorderRegistry();
       applyPaging(ul);
       markPlayingRow();
+      // a query may be active (filter-driven expansion, or the user
+      // expanding by hand mid-search): filter the rows that just
+      // landed, instead of showing them unfiltered until the next
+      // keystroke. skipped with no query, so view-state restore
+      // (which expands saved artists) is untouched.
+      if (currentQuery()) applyFilterRows();
     }).catch(function () {
       if (!ul.isConnected) return;
       ul.innerHTML = '<li><span class="sub">couldn’t load these tracks.</span></li>';
@@ -2142,8 +2214,8 @@
     else enterSelect();
   });
   // header filter button: reveal the (hidden) filter input and focus
-  // it; tapping again hides it and clears the query. (ctrl/cmd+f in
-  // the keydown listener below calls this too.)
+  // it; tapping again hides it and clears the query. (ctrl/cmd+shift+f
+  // in the keydown listener below calls this too.)
   function toggleFilter() {
     closeMenus();
     if (!filterWrap || !filterInput) return;
@@ -2211,8 +2283,9 @@
     if (ev.target.closest && !ev.target.closest('#more-menu, .drawer, label[for="nav-toggle"], #nav-toggle')) closeMenus();
   });
   document.addEventListener('keydown', function (ev) {
-    if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'f' || ev.key === 'F')) {
-      // ctrl/cmd+f opens the filter instead of the browser's find bar.
+    if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && (ev.key === 'f' || ev.key === 'F')) {
+      // ctrl/cmd+shift+f opens the filter; plain ctrl/cmd+f stays
+      // the browser's find bar.
       // inert while typing anywhere (including the filter input itself).
       var t = ev.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;

@@ -1144,7 +1144,7 @@ def settings_markup():
 </section>
 <section id="shortcuts">
 <h2>keyboard shortcuts</h2>
-<p class="sub">space or k — play / pause<br>j — previous track<br>l — next track</p>
+<p class="sub">space or k — play / pause<br>j — previous track<br>l — next track<br>ctrl+shift+f — filter tracks / artists</p>
 <p class="sub">numpad: 5 — play / pause · 4 — previous · 6 — next<br>numpad 0 — stop · * — shuffle · + — repeat</p>
 <p class="sub">← / → — seek 5 seconds · ↑ / ↓ — volume<br>m — mute · q — queue · f — full-screen player</p>
 <p class="sub">shortcuts don't fire while you're typing in a text field.</p>
@@ -1244,7 +1244,7 @@ def player_chrome():
 # split, not artists). the flat list of all tracks lives on /files/ now.
 sections = []
 sc_rows = "\n".join(
-    f'<li class="artist-row" data-artist="{esc(a)}" data-source="soundcloud" data-slug="{artist_slug[a]}" data-title="{esc(a.lower())}"><a href="/artist/{artist_slug[a]}/">{esc(a)} <span class="count">({plural(len(artist_tracks[a]))})</span></a></li>'
+    f'<li class="artist-row" data-artist="{esc(a)}" data-source="soundcloud" data-slug="{artist_slug[a]}" data-title="{esc(a.lower())}" data-tracks="{esc(" ".join(t["title"].lower() for t in artist_tracks[a] if t["source"] == "soundcloud"))}"><a href="/artist/{artist_slug[a]}/">{esc(a)} <span class="count">({plural(len(artist_tracks[a]))})</span></a></li>'
     for a in sc_artists
 )
 sections.append(
@@ -1281,7 +1281,7 @@ if su_added:
 # library right now, and the grouping only earns its keep with several.
 if yt:
     yt_rows = "\n".join(
-        f'<li class="artist-row" data-artist="{esc(a)}" data-source="youtube" data-slug="{artist_slug[a]}" data-title="{esc(a.lower())}"><a href="/artist/{artist_slug[a]}/">{esc(a)} <span class="count">({plural(len(artist_tracks[a]))})</span></a></li>'
+        f'<li class="artist-row" data-artist="{esc(a)}" data-source="youtube" data-slug="{artist_slug[a]}" data-title="{esc(a.lower())}" data-tracks="{esc(" ".join(t["title"].lower() for t in artist_tracks[a] if t["source"] == "youtube"))}"><a href="/artist/{artist_slug[a]}/">{esc(a)} <span class="count">({plural(len(artist_tracks[a]))})</span></a></li>'
         for a in yt_artists
     )
     sections.append(
