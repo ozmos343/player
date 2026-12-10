@@ -1012,6 +1012,7 @@
         else if (t.source === 'suno') a.setAttribute('data-suno-clip', t.id.slice(5));
         if (t.album) a.setAttribute('data-album', t.album);
         if (t.cover_url) a.setAttribute('data-cover', t.cover_url);
+        if (t.added) a.setAttribute('data-added', '1');
         var titleEl = document.createElement('span');
         titleEl.className = 't-title';
         titleEl.textContent = t.title || '';
@@ -1038,6 +1039,7 @@
     if (t.sunoClip) a.setAttribute('data-suno-clip', t.sunoClip);
     if (t.album) a.setAttribute('data-album', t.album);
     if (t.cover) a.setAttribute('data-cover', t.cover);
+    if (t.added) a.setAttribute('data-added', '1');
     var title = document.createElement('span');
     title.className = 't-title';
     title.textContent = t.title;
