@@ -232,10 +232,21 @@
     s = Math.max(0, Math.floor(s || 0));
     return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
   }
+  // the full-screen play button is icons, not text: swap the play/pause
+  // svg and the label. the now-bar button stays text.
+  function updateFsPlayIcon() {
+    if (!fsPlay) return;
+    var playing = !audio.paused;
+    var icPlay = fsPlay.querySelector('.ic-play');
+    var icPause = fsPlay.querySelector('.ic-pause');
+    if (icPlay) icPlay.hidden = playing;
+    if (icPause) icPause.hidden = !playing;
+    fsPlay.setAttribute('aria-label', playing ? 'pause' : 'play');
+  }
   function setButtons(state) {
     var label = state === 'playing' ? 'pause' : 'play';
     if (nbPlay) nbPlay.textContent = label;
-    if (fsPlay) fsPlay.textContent = label;
+    updateFsPlayIcon();
   }
   function toggle() {
     if (!currentId) return;
@@ -608,14 +619,16 @@
       fsSeek.max = t ? Math.floor(t.durationMs / 1000) : 0;
       if (!fsScrubbing) fsSeek.value = audio.currentTime || 0;
     }
-    if (fsPlay) fsPlay.textContent = audio.paused ? 'play' : 'pause';
+    updateFsPlayIcon();
     if (fsShuffle) {
-      fsShuffle.textContent = shuffleOn ? 'shuffle on' : 'shuffle off';
+      fsShuffle.setAttribute('aria-label', shuffleOn ? 'shuffle on' : 'shuffle off');
       fsShuffle.classList.toggle('on', shuffleOn);
     }
     if (fsRepeat) {
-      fsRepeat.textContent = 'repeat ' + repeatMode;
+      fsRepeat.setAttribute('aria-label', 'repeat ' + repeatMode);
       fsRepeat.classList.toggle('on', repeatMode !== 'off');
+      var repOne = fsRepeat.querySelector('.rep-one');
+      if (repOne) repOne.hidden = repeatMode !== 'one';
     }
     renderFSLyrics();
     renderQueueSheet();

@@ -552,14 +552,24 @@ ul.tracks li.pg-hidden{display:none}
 .fs-art img{display:block;max-width:100%;max-height:38vh;margin:0 auto}
 .fs-art span{display:block;font-size:clamp(28px,7vw,44px);color:#00ff66;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:flick 9s infinite}
 #fs h2{border:0;margin:8px 0 4px;font-size:clamp(20px,5vw,28px)}
-.fs-controls{display:flex;gap:10px;align-items:center;margin:12px 0;flex-wrap:wrap}
-.fs-controls button{background:#00ff66;color:#050505;border:0;font:inherit;font-weight:700;cursor:pointer;min-height:64px;padding:0 16px;font-size:17px}
-.fs-controls button:hover{background:#00e5d0}
-.fs-controls button.small{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;min-height:48px;font-size:14px}
-.fs-controls button.small.on{color:#050505;background:#00e5d0}
+.fs-controls{display:flex;gap:4px;align-items:center;justify-content:space-between;margin:12px 0}
+.fs-controls button{background:transparent;color:#00e5d0;border:0;cursor:pointer;min-width:52px;min-height:52px;padding:6px;display:flex;align-items:center;justify-content:center}
+.fs-controls button:hover{color:#00ff66}
+.fs-controls button.on{color:#050505;background:#00e5d0}
+.fs-controls .ic{width:28px;height:28px;display:block}
+#fs-play{min-width:72px;min-height:72px;background:#00ff66;color:#050505}
+#fs-play:hover{background:#00e5d0;color:#050505}
+#fs-play .ic{width:38px;height:38px}
+#fs-play .ic[hidden]{display:none}
+#fs-repeat{position:relative}
+#fs-repeat .rep-one{position:absolute;top:2px;right:8px;font-size:12px;line-height:1;font-weight:700}
 .fs-seek{height:44px}
-#fs-share,#fs-queue-btn{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:10px 16px;min-height:48px}
-#fs-share:hover,#fs-queue-btn:hover{border-color:#00ff66;color:#00ff66}
+#fs-share{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:10px 16px;min-height:48px}
+#fs-share:hover{border-color:#00ff66;color:#00ff66}
+#fs .fs-top{display:flex;justify-content:space-between;align-items:center}
+#fs-queue-btn{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;cursor:pointer;min-width:48px;min-height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
+#fs-queue-btn:hover{border-color:#00ff66;color:#00ff66}
+#fs-queue-btn .ic{width:24px;height:24px;display:block}
 #fs .fs-bottom .jp-time{margin:0 0 4px}
 /* queue sheet: a bottom sheet, hidden unless engaged. slides up from
    the bottom, sits above the full-screen player so it can open from
@@ -864,7 +874,7 @@ def player_chrome():
 </div>
 <audio id="player" preload="metadata"></audio>
 <div id="fs" hidden role="dialog" aria-label="now playing">
-<div class="fs-top"><button id="fs-close" type="button">&larr; back</button></div>
+<div class="fs-top"><button id="fs-close" type="button">&larr; back</button><button id="fs-queue-btn" type="button" aria-label="show queue"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="6" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="6" x2="20" y2="6"/><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="12" x2="20" y2="12"/><circle cx="5" cy="18" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="18" x2="20" y2="18"/></svg></button></div>
 <div class="fs-mid">
 <div class="fs-art" aria-hidden="true"><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">la.playa</span></div>
 <h2 id="fs-title">nothing playing</h2>
@@ -876,13 +886,12 @@ def player_chrome():
 <p class="jp-time"><span id="fs-elapsed">0:00</span> / <span id="fs-total">0:00</span></p>
 <input id="fs-seek" class="jp-seek fs-seek" type="range" min="0" max="0" step="1" value="0" aria-label="seek" />
 <div class="fs-controls">
-<button id="fs-shuffle" class="small" type="button">shuffle off</button>
-<button id="fs-prev" type="button" aria-label="previous">&larr;</button>
-<button id="fs-play" type="button">play</button>
-<button id="fs-next" type="button" aria-label="next">&rarr;</button>
-<button id="fs-repeat" class="small" type="button">repeat off</button>
+<button id="fs-shuffle" type="button" aria-label="shuffle off"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></button>
+<button id="fs-prev" type="button" aria-label="previous"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="5" width="2.5" height="14"/></svg></button>
+<button id="fs-play" type="button" aria-label="play"><svg class="ic ic-play" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg><svg class="ic ic-pause" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" hidden><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></button>
+<button id="fs-next" type="button" aria-label="next"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="5 20 15 12 5 4 5 20"/><rect x="16.5" y="5" width="2.5" height="14"/></svg></button>
+<button id="fs-repeat" type="button" aria-label="repeat off"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span class="rep-one" hidden>1</span></button>
 </div>
-<p><button id="fs-queue-btn" type="button">queue &uarr;</button></p>
 </div>
 </div>
 <div id="qs-backdrop" hidden></div>
