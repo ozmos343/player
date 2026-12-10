@@ -232,21 +232,31 @@
     s = Math.max(0, Math.floor(s || 0));
     return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
   }
-  // the full-screen play button is icons, not text: swap the play/pause
-  // svg and the label. the now-bar button stays text.
-  function updateFsPlayIcon() {
-    if (!fsPlay) return;
+  // play/pause is icons in both places now — the now-bar and the
+  // full-screen player — so one shared swap keeps the two in sync;
+  // there is no second state to drift. shuffle/repeat live only in
+  // the full-screen player: the bar is a compact strip and prev /
+  // play / next is all it carries.
+  function updatePlayIcons() {
     var playing = !audio.paused;
-    var icPlay = fsPlay.querySelector('.ic-play');
-    var icPause = fsPlay.querySelector('.ic-pause');
-    if (icPlay) icPlay.hidden = playing;
-    if (icPause) icPause.hidden = !playing;
-    fsPlay.setAttribute('aria-label', playing ? 'pause' : 'play');
+    var icPlay, icPause;
+    if (nbPlay) {
+      icPlay = nbPlay.querySelector('.ic-play');
+      icPause = nbPlay.querySelector('.ic-pause');
+      if (icPlay) icPlay.hidden = playing;
+      if (icPause) icPause.hidden = !playing;
+      nbPlay.setAttribute('aria-label', playing ? 'pause' : 'play');
+    }
+    if (fsPlay) {
+      icPlay = fsPlay.querySelector('.ic-play');
+      icPause = fsPlay.querySelector('.ic-pause');
+      if (icPlay) icPlay.hidden = playing;
+      if (icPause) icPause.hidden = !playing;
+      fsPlay.setAttribute('aria-label', playing ? 'pause' : 'play');
+    }
   }
   function setButtons(state) {
-    var label = state === 'playing' ? 'pause' : 'play';
-    if (nbPlay) nbPlay.textContent = label;
-    updateFsPlayIcon();
+    updatePlayIcons();
   }
   function toggle() {
     if (!currentId) return;
@@ -619,7 +629,7 @@
       fsSeek.max = t ? Math.floor(t.durationMs / 1000) : 0;
       if (!fsScrubbing) fsSeek.value = audio.currentTime || 0;
     }
-    updateFsPlayIcon();
+    updatePlayIcons();
     if (fsShuffle) {
       fsShuffle.setAttribute('aria-label', shuffleOn ? 'shuffle on' : 'shuffle off');
       fsShuffle.classList.toggle('on', shuffleOn);

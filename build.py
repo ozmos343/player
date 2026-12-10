@@ -434,6 +434,13 @@ ul.tracks li a.t:hover{color:#00ff66}
 #nowbar .np-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d8ffe9}
 #nowbar button{background:#00ff66;color:#050505;border:0;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer;min-height:48px;border-radius:8px}
 #nowbar button:hover{background:#00e5d0}
+#nowbar #nb-prev,#nowbar #nb-next{background:transparent;color:#00e5d0;min-width:48px;min-height:48px;padding:6px;display:flex;align-items:center;justify-content:center}
+#nowbar #nb-prev:hover,#nowbar #nb-next:hover{color:#00ff66;background:transparent}
+#nowbar #nb-play{background:#00ff66;color:#050505;min-width:52px;min-height:52px;padding:6px;display:flex;align-items:center;justify-content:center}
+#nowbar #nb-play:hover{background:#00e5d0;color:#050505}
+#nowbar #nb-prev .ic,#nowbar #nb-next .ic{width:24px;height:24px;display:block}
+#nowbar #nb-play .ic{width:28px;height:28px;display:block}
+#nowbar #nb-play .ic[hidden]{display:none}
 #nowbar a{color:#00e5d0}
 select,input[type=number]{background:#0a0a0a;color:#d8ffe9;border:1px solid #00e5d0;padding:8px 10px;font:inherit}
 table.stats{border-collapse:collapse;margin:16px 0;max-width:640px;width:100%}
@@ -864,9 +871,9 @@ def settings_markup():
 # lose the in-memory queue, so the sheet is an overlay like the player.
 def player_chrome():
     return f"""<div id="nowbar" hidden>
-<button id="nb-prev" type="button" aria-label="previous">&larr;</button>
-<button id="nb-play" type="button">play</button>
-<button id="nb-next" type="button" aria-label="next">&rarr;</button>
+<button id="nb-prev" type="button" aria-label="previous"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="5" width="2.5" height="14"/></svg></button>
+<button id="nb-play" type="button" aria-label="play"><svg class="ic ic-play" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg><svg class="ic ic-pause" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" hidden><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></button>
+<button id="nb-next" type="button" aria-label="next"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="5 20 15 12 5 4 5 20"/><rect x="16.5" y="5" width="2.5" height="14"/></svg></button>
 <span class="np-title" id="nb-title">nothing playing</span>
 <span class="jp-time"><span id="nb-elapsed">0:00</span> / <span id="nb-total">0:00</span></span>
 <input id="nb-seek" class="jp-seek" type="range" min="0" max="0" step="1" value="0" aria-label="seek" />
