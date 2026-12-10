@@ -900,11 +900,12 @@ ul.queue li.played a.t{color:var(--muted)}
 .remote-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0}
 .remote-row input{flex:1;min-width:160px;background:var(--pane);color:var(--text);border:1px solid var(--cyan);padding:12px;font:inherit}
 .remote-row button{background:var(--green);color:var(--on-green);border:0;font:inherit;font-weight:700;cursor:pointer;padding:12px 18px;min-height:48px}
-/* login forms (/settings/, /remote/, /add/): the username field is
-   VISIBLE on purpose — ios autofill ignores aria-hidden / clipped
-   username fields, so a hidden username made bitwarden see a lone
-   password field and refuse to fill it (dec 10, 2026). stacked
-   label + field rows, small, in the site's own chrome. */
+/* login forms (/settings/, /remote/, /add/): stacked label + field
+   rows, large inputs, in the site's own chrome. the username field
+   is hidden again (dec 10, 2026) — the visible-username autofill
+   experiment did not make bitwarden fill, it only offered copy, so
+   it was reverted; the large-input styling was kept because oz
+   likes it. */
 .login-form{display:flex;flex-direction:column;gap:8px;max-width:420px;margin:16px 0}
 .login-form label{color:var(--muted);font-size:14px}
 .login-form input{background:var(--pane);color:var(--text);border:1px solid var(--cyan);padding:12px;font:inherit;min-height:48px}
@@ -1223,7 +1224,14 @@ def filter_input():
 
 # ---- settings markup (lives on /settings/ now, not on the index) ------
 def settings_markup():
-    return """<section id="settings">
+    return """<section id="oz-login">
+<h2>this device is oz</h2>
+<p class="sub" id="oz-status">not logged in as oz — plays from this browser count as a visitor, not as yours.</p>
+<form id="oz-login-form" class="login-form" method="post" action="/api/player/auth"><input type="text" name="username" autocomplete="username" value="oz" class="visually-hidden" aria-hidden="true" tabindex="-1" /><label for="oz-passcode">passcode</label><input id="oz-passcode" name="password" type="password" placeholder="passcode" autocomplete="current-password" aria-label="oz passcode" /> <button id="oz-login-btn" type="submit">log in as oz</button> <span class="sub" id="oz-msg"></span></form>
+<p><button id="oz-logout" type="button" hidden>log out</button></p>
+<p class="sub">the passcode is never stored on this device — only the login token is. a new browser isn't oz until the passcode is entered there.</p>
+</section>
+<section id="settings">
 <h2>settings</h2>
 <div class="set-row"><span>tap a track:</span>
 <label><input type="radio" name="tap-action" value="replace" checked /> replace queue</label>
@@ -1286,13 +1294,7 @@ def settings_markup():
 <div class="set-row" id="livingBgRow"><label for="bgToggle">living background</label>
 <button id="bgToggle" type="button" aria-pressed="true">Living background · on</button></div>
 </section>
-<section id="oz-login">
-<h2>this device is oz</h2>
-<p class="sub" id="oz-status">not logged in as oz — plays from this browser count as a visitor, not as yours.</p>
-<form id="oz-login-form" class="login-form" method="post" action="/api/player/auth"><label for="oz-username">username</label><input id="oz-username" type="text" name="username" autocomplete="username" value="oz" /><label for="oz-passcode">passcode</label><input id="oz-passcode" name="password" type="password" placeholder="passcode" autocomplete="current-password" aria-label="oz passcode" /> <button id="oz-login-btn" type="submit">log in as oz</button> <span class="sub" id="oz-msg"></span></form>
-<p><button id="oz-logout" type="button" hidden>log out</button></p>
-<p class="sub">the passcode is never stored on this device — only the login token is. a new browser isn't oz until the passcode is entered there.</p>
-</section>"""
+"""
 
 
 # ---- shared player chrome (every browsing page) ----------------------
@@ -1716,7 +1718,7 @@ remote_html = head("remote — la.playa", "control what's playing from your phon
 <p class="sub">control the playing session from your phone. <a href="/">back to the library</a></p>
 <div id="remote-auth">
 <p class="sub">log in as oz to send commands.</p>
-<form id="remote-auth-form" class="remote-row login-form" method="post" action="/api/player/auth"><label for="remote-username">username</label><input id="remote-username" type="text" name="username" autocomplete="username" value="oz" /><label for="remote-passcode">passcode</label><input id="remote-passcode" name="password" type="password" placeholder="passcode" autocomplete="current-password" /><button id="remote-login-btn" type="submit">log in</button></form>
+<form id="remote-auth-form" class="remote-row login-form" method="post" action="/api/player/auth"><input type="text" name="username" autocomplete="username" value="oz" class="visually-hidden" aria-hidden="true" tabindex="-1" /><label for="remote-passcode">passcode</label><input id="remote-passcode" name="password" type="password" placeholder="passcode" autocomplete="current-password" /><button id="remote-login-btn" type="submit">log in</button></form>
 <p class="sub" id="remote-auth-msg"></p>
 </div>
 <div id="remote-main" hidden>
