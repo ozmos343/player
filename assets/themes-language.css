@@ -20,6 +20,11 @@
 
 @keyframes plblink{0%,49%{opacity:1}50%,100%{opacity:0}}
 
+/* the living background (assets/living-background.css, ported from
+   the hub's shared files) needs --acc for its breathing pulse
+   gradient. hub's accent is its green. */
+:root[data-theme="hub"]{ --acc: var(--green); }
+
 /* square corners everywhere the base rounds things: the now-playing
    bar, the menu buttons, drawer links, the artist chevron, the
    full-screen round buttons, the now-bar art + queue chip, the add

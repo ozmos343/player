@@ -14,6 +14,12 @@
 // theme->palette map), so returning to a theme restores its palette.
 // player:scheme is the legacy single key (terminal only); it is read
 // once to seed the map and never written again.
+// the living background (hub theme only, ported from the hub's shared
+// files — assets/living-background.js + glyph-field.js + css) is
+// gated on the theme here: applyTheme() tells the scripts when hub
+// is active and redraws the glyph field, and the settings toggle
+// below flips player:living-bg (default on). the scripts own the
+// layers; this file owns the switch and the persistence.
 // the defaults are the global ones: hub theme, gohu font.
 // gohufont is the default font for the entire site (oz, Dec 10) —
 // every project starts on gohu unless a theme's preferred font
@@ -24,6 +30,7 @@
   var FONT_KEY = 'player:font';
   var THEME_KEY = 'player:theme';
   var PALETTES_KEY = 'player:palettes';
+  var LB_KEY = 'player:living-bg'; // 'off' turns the living background off; anything else (or absent) is on
   var SCHEME_KEY = 'player:scheme'; // legacy, terminal only, read once
   var FONT_DEFAULT = 'gohu';
   var THEME_DEFAULT = 'hub';
@@ -126,6 +133,23 @@
     try { localStorage.setItem(PALETTES_KEY, JSON.stringify(map)); } catch (e) { /* no storage */ }
   }
 
+  function storedLivingBg() {
+    try { return localStorage.getItem(LB_KEY) !== 'off'; } catch (e) { return true; }
+  }
+  // the settings toggle: renders the button state and tells the
+  // living-background script (which owns the layers). the script may
+  // not exist yet on first load (it is deferred after this file), so
+  // the hook call is guarded — the script reads the stored value and
+  // the current theme itself when it loads.
+  function applyLivingBg() {
+    var on = storedLivingBg();
+    var btn = document.getElementById('bgToggle');
+    if (btn) {
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.textContent = on ? 'Living background · on' : 'Living background · off';
+    }
+    if (window.__lbSetUserOff) window.__lbSetUserOff(!on);
+  }
   function applyFont(name) {
     var value = FONTS.indexOf(name) > -1 ? name : FONT_DEFAULT;
     document.documentElement.dataset.font = value;
@@ -194,6 +218,16 @@
     if (row) row.hidden = !PALETTES[value];
     renderPaletteOptions(value);
     applyPalette(value, storedPalette(value));
+    // living background lives only under hub: show its toggle row
+    // only there, tell the scripts the theme changed, and redraw
+    // the glyph field (it draws on hub, clears on any other theme).
+    // the hooks may not exist yet on first load (the scripts are
+    // deferred after this file), so both calls are guarded — the
+    // scripts read the stored value and the current theme on load.
+    var lbRow = document.getElementById('livingBgRow');
+    if (lbRow) lbRow.hidden = value !== 'hub';
+    if (window.__lbSetHub) window.__lbSetHub(value === 'hub');
+    if (window.__glyph && window.__glyph.redraw) window.__glyph.redraw();
     try { localStorage.setItem(THEME_KEY, value); } catch (e) { /* no storage */ }
   }
   // picking a theme follows its preferred font; a manual font pick
@@ -221,8 +255,18 @@
       ps.dataset.appearanceWired = '1';
       ps.addEventListener('change', function () { applyPalette(storedTheme(), ps.value); });
     }
+    var bg = document.getElementById('bgToggle');
+    if (bg && !bg.dataset.appearanceWired) {
+      bg.dataset.appearanceWired = '1';
+      bg.addEventListener('click', function () {
+        var on = !storedLivingBg();
+        try { localStorage.setItem(LB_KEY, on ? 'on' : 'off'); } catch (e) { /* no storage */ }
+        applyLivingBg();
+      });
+    }
     applyFont(storedFont());
     applyTheme(storedTheme());
+    applyLivingBg();
   }
 
   window.__appearance = {

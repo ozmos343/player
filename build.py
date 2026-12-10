@@ -1067,6 +1067,7 @@ def head(title, desc, url, og_img):
 <link rel="stylesheet" href="/assets/fonts.css" />
 <link rel="stylesheet" href="/assets/themes.css" />
 <link rel="stylesheet" href="/assets/themes-language.css" />
+<link rel="stylesheet" href="/assets/living-background.css" />
 {APPLY_SCRIPT}
 <link rel="icon" href="/apple-touch-icon.png" />
 </head>
@@ -1256,6 +1257,8 @@ def settings_markup():
      terminal palettes (dark/light groups) or the 5 bbs palettes.
      single-palette themes (hub, playa) hide this row entirely. -->
 </select></div>
+<div class="set-row" id="livingBgRow"><label for="bgToggle">living background</label>
+<button id="bgToggle" type="button" aria-pressed="true">Living background · on</button></div>
 </section>
 <section id="oz-login">
 <h2>this device is oz</h2>
@@ -1286,7 +1289,21 @@ def settings_markup():
 # playback and lose the in-memory queue, so the sheet is an overlay
 # like the player.
 def player_chrome():
-    return f"""<div id="nowbar" hidden>
+    return f"""<!-- living background layers (hub theme only — the scripts
+     gate themselves on data-theme="hub"; the divs are empty and the
+     canvas blank on any other theme). ported from the hub's shared
+     files, see assets/living-background.css. -->
+<canvas id="glyphField" aria-hidden="true"></canvas>
+<div class="edge-noise" aria-hidden="true"></div>
+<div class="pulse" aria-hidden="true"></div>
+<div class="scanlines" aria-hidden="true"></div>
+<div class="tracking" aria-hidden="true"></div>
+<div id="scanSweep" aria-hidden="true"></div>
+<div id="matrixLayer" aria-hidden="true"></div>
+<div id="pockets" aria-hidden="true"></div>
+<div id="fx" aria-hidden="true"></div>
+<canvas id="vhsStatic" aria-hidden="true"></canvas>
+<div id="nowbar" hidden>
 <span class="np-art" id="nb-art"><img id="nb-art-img" alt="" hidden><svg class="np-art-ph" id="nb-art-ph" viewBox="0 0 64 64" aria-hidden="true"><rect x="1.5" y="1.5" width="61" height="61" rx="12" fill="#222" stroke="#3a3a3a"/><circle cx="27" cy="31" r="14" fill="#5a5a5a"/><circle cx="27" cy="31" r="5" fill="#222"/><rect x="43" y="16" width="3" height="24" fill="#9a9a9a"/><path d="M46 16l9 4-9 4z" fill="#9a9a9a"/><ellipse cx="40" cy="42" rx="5.5" ry="4.5" fill="#9a9a9a"/></svg></span>
 <span class="np-info" id="nb-info"><span class="np-title" id="nb-title">nothing playing</span><span class="np-sub"><span class="np-artist" id="nb-artist"></span><span class="np-qpos" id="nb-qpos" hidden></span></span></span>
 <button id="nb-prev" type="button" aria-label="previous"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="5" width="2.5" height="14"/></svg></button>
@@ -1333,6 +1350,9 @@ def player_chrome():
 <script>window.__addService = {json.dumps(ADD_SERVICE_URL)};</script>
 <script defer src="/assets/keybinds.js"></script>
 <script defer src="/assets/appearance.js"></script>
+<script>window.DIRECTION04_QUIET_SEL = ".topbar, #nowbar, ul.tracks, details.group, .artist-row, #fs, #qsheet, .drawer, #appearance, #selbar, .queue";</script>
+<script defer src="/assets/glyph-field.js" data-quiet-sel=".topbar, #nowbar, ul.tracks, details.group, .artist-row, #fs, #qsheet, .drawer, #appearance, #selbar, .queue"></script>
+<script defer src="/assets/living-background.js"></script>
 <script defer src="/assets/index-player.js"></script>
 <script defer src="/assets/add.js"></script>
 <script defer src="/assets/settings.js"></script>
