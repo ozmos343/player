@@ -730,6 +730,19 @@
       lastTime = audio.currentTime;
     }
   }
+  function stopTrack() {
+    // stop is new: there was no stop concept before. pause AND rewind
+    // to the start of the track. currentTime goes first so the pause
+    // event posts the stopped position (0); the position display is
+    // reset directly so it reads 0:00 at once instead of waiting for
+    // the next timeupdate. the pause event flips the play icons.
+    if (!currentId) return;
+    audio.currentTime = 0;
+    lastTime = 0;
+    if (!fsScrubbing && fsSeek) fsSeek.value = 0;
+    if (fsElapsed) fsElapsed.textContent = fmt(0);
+    audio.pause();
+  }
   function toggleShuffle() {
     if (!shuffleOn) {
       if (queue.length < 2) return;
@@ -2147,6 +2160,36 @@
       closeCtx();
       closeChooser();
     }
+    // desktop keyboard shortcuts: space/k play-pause, j previous,
+    // l next. global across the app, not just in the full-screen
+    // player — but never while typing: a keypress in a text field,
+    // the filter, a select, a checkbox/radio, or a contenteditable
+    // region is text or a control, not a command. modifier combos
+    // (ctrl/cmd/alt) are the browser's. space preventDefaults so it
+    // doesn't scroll the page or double-trigger a focused button
+    // (a space keydown on a focused play button would both fire
+    // this handler and click the button).
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    var kt = ev.target;
+    if (kt && (kt.tagName === 'TEXTAREA' || kt.tagName === 'SELECT' || kt.isContentEditable ||
+        (kt.closest && kt.closest('[contenteditable]:not([contenteditable="false"])')) ||
+        (kt.tagName === 'INPUT' && kt.type !== 'range'))) return;
+    var k = ev.key && ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+    if (k === ' ' || k === 'k') { ev.preventDefault(); toggle(); }
+    else if (k === 'j') { playPrev(); }
+    else if (k === 'l') { playNext(); }
+    // numpad binds, by physical key: event.code doesn't change with
+    // numlock, unlike event.key (numpad4 is '4' with numlock on and
+    // 'arrowleft' with it off). same typing/modifier guards as the
+    // letter keys above. 5 play-pause, 4 previous, 6 next, 0 stop,
+    // * shuffle, + repeat.
+    var c = ev.code || '';
+    if (c === 'Numpad5') { toggle(); }
+    else if (c === 'Numpad4') { playPrev(); }
+    else if (c === 'Numpad6') { playNext(); }
+    else if (c === 'Numpad0') { stopTrack(); }
+    else if (c === 'NumpadMultiply') { toggleShuffle(); }
+    else if (c === 'NumpadAdd') { cycleRepeat(); }
   });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) postListen(true);
