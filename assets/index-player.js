@@ -2159,6 +2159,7 @@
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     var kt = ev.target;
     if (kt && (kt.tagName === 'TEXTAREA' || kt.tagName === 'SELECT' || kt.isContentEditable ||
+        (kt.closest && kt.closest('[contenteditable]:not([contenteditable="false"])')) ||
         (kt.tagName === 'INPUT' && kt.type !== 'range'))) return;
     var k = ev.key && ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
     if (k === ' ' || k === 'k') { ev.preventDefault(); toggle(); }
