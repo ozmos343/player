@@ -855,9 +855,66 @@
   // embed keeps moving on its generative scenes and decays to
   // silence after 1.5s with no frames. the analyser is only created
   // when the visualizer is actually used, never on a plain play.
-  var VIZ_URL = 'https://343.casuconsulto.click/embed/?embed=1&autovj=1&mouse=off';
   var VIZ_ORIGIN = 'https://343.casuconsulto.click';
   var vizOn = false;
+  // Reactivity modes (343 engine): a mode is a named mapping from the
+  // audio bands onto the visuals. The engine advertises its mode list
+  // in the 'ready' event; the list below is the fallback until that
+  // arrives. Sensitivity is the engine's gain (0.05-2.5, default 0.6)
+  // — how much the audio moves the scene. Both persist across sessions.
+  var VIZ_MODES = [
+    { id: 'pulse', label: 'Pulse' },
+    { id: 'spectrum', label: 'Spectrum' },
+    { id: 'beat', label: 'Beat' },
+    { id: 'calm', label: 'Calm' },
+    { id: 'off', label: 'Off' },
+  ];
+  var vizMode = 'pulse';
+  var vizSens = 0.6;
+  try {
+    var storedMode = localStorage.getItem('player:reactivity');
+    if (storedMode && VIZ_MODES.some(function (m) { return m.id === storedMode; })) vizMode = storedMode;
+    var storedSens = parseFloat(localStorage.getItem('player:reactivity-sensitivity'));
+    if (isFinite(storedSens)) vizSens = Math.max(0.05, Math.min(2.5, storedSens));
+  } catch (e) {}
+  // The embed takes mode + sensitivity as URL params on first load, so
+  // they apply before any postMessage can arrive. Later changes go over
+  // postMessage `set` instead — reloading the iframe would re-fetch
+  // the whole 271-image library.
+  function vizUrl() {
+    return 'https://343.casuconsulto.click/embed/?embed=1&autovj=1&mouse=off'
+      + '&reactivity=' + encodeURIComponent(vizMode)
+      + '&sensitivity=' + vizSens.toFixed(2);
+  }
+  var fsVizMode = document.getElementById('fs-viz-mode');
+  var fsVizSens = document.getElementById('fs-viz-sens');
+  var fsVizSensVal = document.getElementById('fs-viz-sens-val');
+  function rebuildVizModeOptions() {
+    if (!fsVizMode) return;
+    var cur = fsVizMode.value || vizMode;
+    fsVizMode.innerHTML = '';
+    VIZ_MODES.forEach(function (m) {
+      var opt = document.createElement('option');
+      opt.value = m.id; opt.textContent = m.label;
+      fsVizMode.appendChild(opt);
+    });
+    fsVizMode.value = VIZ_MODES.some(function (m) { return m.id === cur; }) ? cur : vizMode;
+  }
+  function applyVizMode() {
+    if (!fsVizMode) return;
+    vizMode = fsVizMode.value || 'pulse';
+    try { localStorage.setItem('player:reactivity', vizMode); } catch (e) {}
+    if (vizLoaded) vizPost({ type: '343-viz', cmd: 'set', reactivity: vizMode });
+  }
+  function applyVizSens() {
+    if (!fsVizSens) return;
+    vizSens = Math.max(0.05, Math.min(2.5, parseFloat(fsVizSens.value) || 0.6));
+    if (fsVizSensVal) fsVizSensVal.textContent = vizSens.toFixed(2).replace(/\.?0+$/, '') + '×';
+    try { localStorage.setItem('player:reactivity-sensitivity', String(vizSens)); } catch (e) {}
+    if (vizLoaded) vizPost({ type: '343-viz', cmd: 'set', sensitivity: vizSens });
+  }
+  if (fsVizMode) { rebuildVizModeOptions(); fsVizMode.value = vizMode; fsVizMode.addEventListener('change', applyVizMode); }
+  if (fsVizSens) { fsVizSens.value = String(vizSens); applyVizSens(); fsVizSens.addEventListener('input', applyVizSens); }
   var vizAudio = null; // {ctx, analyser, bins} once attempted; false = unsupported
   var vizRaf = null;
   var vizLastPost = 0;
@@ -916,12 +973,12 @@
       return;
     }
     if (fsViz) {
-      if (!fsViz.src) fsViz.src = VIZ_URL;
+      if (!fsViz.src) fsViz.src = vizUrl();
       fsViz.hidden = false;
     }
     if (vizLoaded) vizPost({ type: '343-viz', cmd: 'resume' });
     if (!audio.paused) { ensureVizAudio(); vizStartLoop(); }
-    showToast('visualizer on');
+    showToast('visualizer on · ' + vizMode);
   }
   function toggleViz() { setViz(!vizOn); }
   if (fsViz) {
@@ -933,13 +990,30 @@
   // preload: set the embed src at shell init so the first toggle is
   // instant. the iframe stays hidden until viz is on, and the audio
   // feed still only runs while viz is on.
-  if (fsViz && !fsViz.src) fsViz.src = VIZ_URL;
+  if (fsViz && !fsViz.src) fsViz.src = vizUrl();
   if (fsVizBtn) fsVizBtn.addEventListener('click', function () { toggleViz(); });
   window.addEventListener('message', function (ev) {
     if (ev.origin !== VIZ_ORIGIN) return;
     var msg = ev.data || {};
     if (msg.type !== '343-viz') return;
-    if (msg.event === 'ready') vizLoaded = true;
+    if (msg.event === 'ready') {
+      vizLoaded = true;
+      // The engine advertises its real mode list; rebuild the picker
+      // from it so a future engine mode shows up with no player change.
+      if (Array.isArray(msg.reactivity) && msg.reactivity.length) {
+        VIZ_MODES = msg.reactivity.filter(function (m) { return m && typeof m.id === 'string'; });
+        rebuildVizModeOptions();
+        if (!VIZ_MODES.some(function (m) { return m.id === vizMode; })) {
+          vizMode = VIZ_MODES[0].id;
+          try { localStorage.setItem('player:reactivity', vizMode); } catch (e) {}
+        }
+        if (fsVizMode) fsVizMode.value = vizMode;
+      }
+      // Re-assert mode + sensitivity now the embed can hear them (the
+      // URL params already applied them at boot; this covers a mode
+      // picked before the iframe finished loading).
+      vizPost({ type: '343-viz', cmd: 'set', reactivity: vizMode, sensitivity: vizSens });
+    }
     // 'error' events carry the embed's failure message; nothing to
     // do here — the viz just stays dark and the art is one toggle away.
   });

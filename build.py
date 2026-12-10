@@ -823,7 +823,7 @@ html.fs-open,html.fs-open body{overflow:hidden}
 #fs-queue-btn:hover{border-color:var(--green);color:var(--green)}
 #fs-queue-btn .ic{width:24px;height:24px;display:block}
 #fs-viz{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;z-index:0}
-#fs .fs-top,#fs .fs-mid,#fs .fs-bottom{position:relative;z-index:1}
+#fs .fs-top,#fs .fs-mid,#fs .fs-bottom,#fs .fs-viz-ctl{position:relative;z-index:1}
 #fs.viz-on .fs-art #fs-art-img,#fs.viz-on .fs-art #fs-art-title{display:none}
 #fs.viz-on .fs-art{min-height:38vh}
 .fs-top-btns{display:flex;gap:12px;align-items:center}
@@ -831,6 +831,12 @@ html.fs-open,html.fs-open body{overflow:hidden}
 #fs-viz-btn:hover{border-color:var(--green);color:var(--green)}
 #fs-viz-btn[aria-pressed="true"]{border-color:var(--green);color:var(--green)}
 #fs-viz-btn .ic{width:24px;height:24px;display:block}
+.fs-viz-ctl{display:flex;gap:10px;align-items:center;padding:2px 0 8px;font-size:13px;flex-wrap:wrap}
+#fs:not(.viz-on) .fs-viz-ctl{display:none}
+.fs-viz-ctl label{color:var(--muted)}
+.fs-viz-ctl select{background:var(--pane);color:var(--text);border:1px solid var(--line);font:inherit;padding:6px 8px;min-height:36px}
+.fs-viz-ctl input[type="range"]{accent-color:var(--green);width:120px}
+.fs-viz-ctl .fs-viz-sens-val{color:var(--muted);min-width:3ch}
 #fs .fs-bottom .jp-time{margin:0 0 4px}
 /* queue sheet: a bottom sheet, hidden unless engaged. slides up from
    the bottom, sits above the full-screen player so it can open from
@@ -1313,6 +1319,7 @@ def player_chrome():
 <audio id="player" preload="metadata" crossorigin="anonymous"></audio>
 <div id="fs" hidden role="dialog" aria-label="now playing">
 <div class="fs-top"><button id="fs-close" type="button">&larr; back</button><span class="fs-top-btns"><button id="fs-viz-btn" type="button" aria-label="toggle visualizer" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><rect x="4" y="10" width="3" height="10"/><rect x="10.5" y="4" width="3" height="16"/><rect x="17" y="8" width="3" height="12"/></svg></button><button id="fs-queue-btn" type="button" aria-label="show queue"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="6" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="6" x2="20" y2="6"/><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="12" x2="20" y2="12"/><circle cx="5" cy="18" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="18" x2="20" y2="18"/></svg></button></span></div>
+<div class="fs-viz-ctl"><label for="fs-viz-mode">reactivity</label><select id="fs-viz-mode" aria-label="visualizer reactivity mode"></select><label for="fs-viz-sens">sensitivity</label><input id="fs-viz-sens" type="range" min="0.05" max="2.5" step="0.05" value="0.6" aria-label="visualizer sensitivity" /><span class="fs-viz-sens-val" id="fs-viz-sens-val">0.6&times;</span></div>
 <div class="fs-mid">
 <div class="fs-art" aria-hidden="true"><iframe id="fs-viz" title="visualizer" aria-hidden="true" tabindex="-1" hidden></iframe><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">la.playa</span></div>
 <h2 id="fs-title">nothing playing</h2>
