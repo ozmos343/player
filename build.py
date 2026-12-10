@@ -836,7 +836,7 @@ html.fs-open,html.fs-open body{overflow:hidden}
 #fs-viz-btn:hover{border-color:var(--green);color:var(--green)}
 #fs-viz-btn[aria-pressed="true"]{border-color:var(--green);color:var(--green)}
 #fs-viz-btn .ic{width:24px;height:24px;display:block}
-.fs-viz-ctl{display:flex;gap:10px;align-items:center;padding:2px 0 8px;font-size:13px;flex-wrap:wrap}
+.fs-viz-ctl{display:flex;gap:10px;align-items:center;padding:2px 16px 8px;font-size:13px;flex-wrap:wrap;max-width:640px;width:100%;margin:0 auto}
 #fs:not(.viz-on) .fs-viz-ctl{display:none}
 .fs-viz-ctl label{color:var(--muted)}
 .fs-viz-ctl select{background:var(--pane);color:var(--text);border:1px solid var(--line);font:inherit;padding:6px 8px;min-height:36px}
@@ -1002,7 +1002,7 @@ ul.artist-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column
 /* full-screen player: wider, art and info side by side. the art takes
    the left column and spans all rows; title, artist, buttons and
    lyrics stack in the right one. controls stay anchored at the bottom. */
-#fs .fs-top,#fs .fs-mid,#fs .fs-bottom{max-width:1100px}
+#fs .fs-top,#fs .fs-mid,#fs .fs-bottom,#fs .fs-viz-ctl{max-width:1100px}
 #fs .fs-seek{max-width:none}
 #fs .fs-mid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:32px;align-items:center;align-content:safe center}
 /* art panel: clamp to its grid track — aspect-ratio:1/1 from
@@ -1030,7 +1030,7 @@ body{max-width:1440px}
 ul.tracks{grid-template-columns:repeat(3,minmax(0,1fr))}
 ul.artist-rows{grid-template-columns:repeat(3,minmax(0,1fr))}
 .album-list{grid-template-columns:repeat(3,minmax(0,1fr))}
-#fs .fs-top,#fs .fs-mid,#fs .fs-bottom{max-width:1280px}
+#fs .fs-top,#fs .fs-mid,#fs .fs-bottom,#fs .fs-viz-ctl{max-width:1280px}
 }
 """
 os.makedirs(os.path.join(SRC, "assets"), exist_ok=True)
