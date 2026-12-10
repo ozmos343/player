@@ -18,10 +18,14 @@
 // track page, and with js off the links work exactly as before. taps
 // during playback never navigate away: the now-bar opens the full-screen
 // player, track pages are share targets only.
-// tap action (settings, localstorage, per device): play here (queue =
-// tapped track + visible list after it), add to queue & play (append to
-// the end, jump to it, play now), replace queue & play (queue = just that
-// song). a second setting opens the full-screen player on tap.
+// tap action (settings, localstorage, per device): replace queue (tap
+// clears the queue and plays the view the track sits in, from the
+// tapped track on — the view is the list, not the whole page: a section
+// group, an artist page, the files list, a playlist, an expanded
+// artist row) or add to queue (tap appends just that track, nothing
+// playing is interrupted). ctrl/cmd-click on desktop always does the
+// other action. a second setting opens the full-screen player on tap
+// when a song starts.
 // tracking follows the same rules as assets/player.js: a play counts once
 // 30 seconds of actual listening have accumulated (or the whole track,
 // for tracks under 30 seconds); listened time is raw seconds actually
@@ -92,10 +96,15 @@
   // read-only here: the controls live on /settings/ (assets/settings.js).
   var LS_TAP = 'player:tapAction';
   var LS_OPEN = 'player:openPlayer';
-  var settings = { tap: 'here', openPlayer: false };
+  // tap mode: 'replace' (tap clears the queue and plays the view from
+  // the tapped track on) or 'add' (tap appends just that track, nothing
+  // playing is interrupted). the old 'here' value means the same as
+  // 'replace' now, and the old single-song 'replace' is gone — both
+  // migrate to 'replace', so no device is left on a dead value.
+  var settings = { tap: 'replace', openPlayer: false };
   try {
     var st = window.localStorage.getItem(LS_TAP);
-    if (st === 'here' || st === 'add' || st === 'replace') settings.tap = st;
+    settings.tap = (st === 'add') ? 'add' : 'replace';
     settings.openPlayer = window.localStorage.getItem(LS_OPEN) === '1';
   } catch (e) { /* private mode: settings just don't persist */ }
 
@@ -638,8 +647,25 @@
     postNowPlaying(false);
     if (autoplay) audio.play().catch(function () {});
   }
+  // the "view" a tapped track sits in: the list its row belongs to —
+  // a section group, an artist page, the files list, a playlist, or an
+  // expanded artist row (its own nested ul). visibleIds() is page-wide,
+  // so tapping a suno track with the yung innanet group open would
+  // queue the suno remainder plus the whole yung section after it.
+  // scoping to the row's own ul keeps the queue inside the view.
+  function visibleIdsInView(id) {
+    var t = tracks[id];
+    var ul = t && t.link ? t.link.closest('ul') : null;
+    if (!ul) return visibleIds();
+    return order.filter(function (oid) {
+      var ot = tracks[oid];
+      if (!ot || !ot.link || !ot.link.isConnected) return false;
+      if (ot.link.closest('ul') !== ul) return false;
+      return rowInContext(ot.link.closest('li'));
+    });
+  }
   function playFromList(id) {
-    var vis = visibleIds();
+    var vis = visibleIdsInView(id);
     var i = vis.indexOf(id);
     queue = i < 0 ? [id] : vis.slice(i);
     queuePos = 0;
@@ -647,16 +673,17 @@
     shuffleOn = false;
     loadTrack(id, true);
   }
-  function addToQueueAndPlay(id) {
-    if (!currentId) {
-      queue = [id];
-      queuePos = 0;
-      loadTrack(id, true);
-      return;
+  function handleTap(id, alt) {
+    // alt (ctrl/cmd-click on desktop) always does the other action.
+    var mode = alt ? (settings.tap === 'add' ? 'replace' : 'add') : settings.tap;
+    if (mode === 'add') {
+      addToQueue(id);
+      var t = tracks[id];
+      showToast('added "' + (t && t.title ? t.title : id) + '" to the queue.');
+    } else {
+      playFromList(id);
+      if (settings.openPlayer) openFS();
     }
-    queue.push(id);
-    queuePos = queue.length - 1;
-    loadTrack(id, true);
   }
   function playNextItem(id) {
     // context menu "play next": right after the current track.
@@ -673,19 +700,6 @@
     }
     queue.push(id);
     renderFS();
-  }
-  function handleTap(id) {
-    if (settings.tap === 'add') addToQueueAndPlay(id);
-    else if (settings.tap === 'replace') {
-      queue = [id];
-      queuePos = 0;
-      baseQueue = null;
-      shuffleOn = false;
-      loadTrack(id, true);
-    } else {
-      playFromList(id);
-    }
-    if (settings.openPlayer) openFS();
   }
   function playNext() {
     if (queuePos < 0) return;
@@ -1373,6 +1387,14 @@
       ['copy short link', function () { closeCtx(); copyShortLink(id); }],
       ['select', function () { closeCtx(); enterSelect(id); }],
     ];
+    // when the tap setting is "add", a plain tap never replaces the
+    // queue — so the menu offers the replace path explicitly, right
+    // after "play now". with the default "replace" the existing "add
+    // to queue" item below is already the non-default option, so
+    // nothing is added.
+    if (settings.tap === 'add') {
+      items.splice(1, 0, ['replace queue with this view', function () { closeCtx(); playFromList(id); }]);
+    }
     // delete is offered only for downloaded tracks and only while this
     // browser holds a live /add passcode session — visitors never see
     // the entry at all, not even a disabled one.
@@ -1658,10 +1680,13 @@
       if (!a) return;
       var id = a.getAttribute('data-id');
       if (!id) return;
-      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      if (ev.defaultPrevented || ev.button !== 0 || ev.shiftKey || ev.altKey) return;
+      // ctrl/cmd-click does the other queue action instead of opening
+      // the track page; shift/alt/middle click still open the page.
+      var alt = ev.metaKey || ev.ctrlKey;
       ev.preventDefault();
       if (selecting) { toggleSelect(id); return; }
-      handleTap(id);
+      handleTap(id, alt);
     });
     ul.addEventListener('pointerdown', function (ev) {
       if (selecting) return;
