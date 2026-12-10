@@ -837,9 +837,14 @@
 
   // ---- visualizer (343 embed) ----------------------------------------
   // the 343 infinity engine, embedded chrome-less at
-  // 343.casuconsulto.click/embed/, fills the full-screen player as a
-  // background layer when on — one background at a time, it replaces
-  // the art (the .fs-art panel hides under .viz-on). la.playa owns
+  // 343.casuconsulto.click/embed/, fills the .fs-art panel when on —
+  // one background at a time, it replaces the art inside the panel
+  // (img + title hide under .viz-on, the panel stays as the frame,
+  // so the lyrics and info stay readable on the plain dialog
+  // background). the embed src is set when the shell initializes
+  // (preload) so toggling is instant instead of eating the embed's
+  // load on first toggle — the iframe stays hidden until viz is on,
+  // and no audio frames are posted until then. la.playa owns
   // the AudioContext: when the visualizer is on it wraps
   // <audio id="player"> in a MediaElementSource + analyser (fftSize
   // 256, smoothing 0.82) and posts 128 frequency bins per frame at
@@ -925,6 +930,10 @@
       if (vizOn) vizPost({ type: '343-viz', cmd: 'resume' });
     });
   }
+  // preload: set the embed src at shell init so the first toggle is
+  // instant. the iframe stays hidden until viz is on, and the audio
+  // feed still only runs while viz is on.
+  if (fsViz && !fsViz.src) fsViz.src = VIZ_URL;
   if (fsVizBtn) fsVizBtn.addEventListener('click', function () { toggleViz(); });
   window.addEventListener('message', function (ev) {
     if (ev.origin !== VIZ_ORIGIN) return;
