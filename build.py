@@ -777,7 +777,7 @@ ul.tracks li.pg-hidden{display:none}
 #fs .fs-bottom{flex:none;border-top:1px solid #00e5d0;background:#0a0a0a;padding:12px 16px calc(12px + env(safe-area-inset-bottom));max-width:640px;width:100%;margin:0 auto}
 html.fs-open,html.fs-open body{overflow:hidden}
 #fs-close{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 16px;min-height:44px}
-.fs-art{border:1px solid #00ff66;margin:20px 0;padding:32px 16px;text-align:center;overflow:hidden}
+.fs-art{margin:20px 0;padding:32px 16px;text-align:center;overflow:hidden}
 .fs-art img{display:block;max-width:100%;max-height:38vh;margin:0 auto}
 .fs-art span{display:block;font-size:clamp(28px,7vw,44px);color:#00ff66;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:flick 9s infinite}
 #fs h2{border:0;margin:8px 0 4px;font-size:clamp(20px,5vw,28px)}
