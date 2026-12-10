@@ -646,6 +646,7 @@
     updateMediaSession(t);
     renderFS();
     postNowPlaying(false);
+    postLaPlayaState();
     if (autoplay) audio.play().catch(function () {});
   }
   // the "view" a tapped track sits in: the list its row belongs to —
@@ -2023,6 +2024,7 @@
     setPlaybackState();
     startNowHeartbeat();
     postNowPlaying(false);
+    postLaPlayaState();
   });
   audio.addEventListener('pause', function () {
     lastTime = null;
@@ -2031,6 +2033,7 @@
     postListen(false);
     stopNowHeartbeat();
     postNowPlaying(false);
+    postLaPlayaState();
   });
   audio.addEventListener('ended', function () {
     finishTrack();
@@ -2401,41 +2404,35 @@
   });
   window.__spa = { navigate: spaNavigate, isSpaPath: isSpaPath, afterSwap: afterSwap };
 
-  // ---- remote control (phone -> projector -> this demo) --------------
-  // a postMessage listener so a presentation page can drive this player
-  // from a phone remote. allow-list only: named commands, no eval, no
-  // generic code. origin-checked: the presentation page on
-  // casuconsulto.click, plus localhost (your own machine, for local
-  // testing only). the projector page is the middleman — the phone never
-  // talks to this demo directly, and demo commands travel on their own
-  // channel, never mixed into the slide-state channel.
-  // commands: play, pause, toggle, next, prev, queue, open-player,
-  //   close, status (no action, just the state reply), play <track-id>
-  //   (arg = a track id from this library).
-  // every accepted command gets a best-effort reply to the sender:
-  //   {type:'demo-state', demo:'tunes', ok, cmd, state, track, queuePos,
-  //    queueLen} — state is 'playing' | 'paused' | 'idle'.
-  // note: audio.play() needs a user gesture somewhere on the projector
-  // page first (browser autoplay rules) — a remote play before anyone
-  // has interacted with the player may be blocked, and the reply will
-  // say 'paused' in that case. once a track has been started once,
-  // remote play/pause/next/prev work.
-  var REMOTE_ORIGINS = ['https://casuconsulto.click'];
-  var REMOTE_LOCALHOST = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-  function remoteAllowed(origin) {
-    if (REMOTE_ORIGINS.indexOf(origin) > -1) return true;
-    return REMOTE_LOCALHOST.test(origin || '');
-  }
-  function remoteState() {
-    var t = currentId && tracks[currentId];
-    return {
-      type: 'demo-state',
-      demo: 'tunes',
-      state: !currentId ? 'idle' : (audio.paused ? 'paused' : 'playing'),
-      track: t ? { id: t.id, title: t.title, artist: t.artist } : null,
-      queuePos: queuePos,
-      queueLen: queue.length,
-    };
+  // ---- remote control: the laplaya channel ---------------------------
+  // a postMessage listener so an external page (e.g. a phone remote)
+  // can drive this player. this REPLACES the old demo-command channel
+  // (phone -> projector -> this demo), which was never used — deleted
+  // Dec 10, 2026, and its track-page twin in assets/player.js went
+  // with it. nothing else references the old channel.
+  // origin-checked, same policy as the 343 embed (engine.js): this
+  // origin, *.casuconsulto.click, *.vercel.app. anything else ignored.
+  // commands (msg = {type:'laplaya', cmd, ...args}):
+  //   play [{id}] — resume, or play a track id from this library
+  //   pause, toggle, stop (pause + rewind to 0), next, prev
+  //   seek {seconds} (relative) or {position} (absolute seconds)
+  //   volume {level} 0-1, mute [{muted}] (toggle when omitted)
+  //   shuffle [{on}] (toggle when omitted), repeat [{mode}] or cycle
+  //   queue [{open}], fullscreen [{open}] (toggle when omitted)
+  //   filter — reveal/focus the filter input
+  //   getState — reply with the current state (no other action)
+  // the player remembers the last controller ({source, origin}) and
+  // posts {type:'laplaya', event:'state', ...} to it on play, pause,
+  // track change, and after every accepted command (200ms settle).
+  // note: audio.play() needs a user gesture somewhere on the
+  // controller page first (browser autoplay rules) — a remote play
+  // before anyone has interacted with the player may be blocked.
+  var laplayaController = null;
+  function laplayaAllowed(origin) {
+    var o = origin || '';
+    return o === window.location.origin
+      || o.endsWith('.casuconsulto.click')
+      || o.endsWith('.vercel.app');
   }
   function firstPlayableId() {
     // a remote play with nothing loaded yet needs a track to start from,
@@ -2449,11 +2446,72 @@
     vis = visibleIds();
     return vis.length ? vis[0] : (order.length ? order[0] : null);
   }
-  function handleRemoteCommand(cmd, arg) {
-    switch (cmd) {
+  function laplayaState() {
+    var t = currentId && tracks[currentId];
+    var duration = (audio.duration && isFinite(audio.duration)) ? audio.duration
+      : (t && t.durationMs ? t.durationMs / 1000 : 0);
+    return {
+      type: 'laplaya',
+      event: 'state',
+      track: t ? {
+        track_id: t.id,
+        title: t.title,
+        artist: t.artist,
+        source: t.source,
+        cover_url: t.cover || null,
+        listen_url: SITE_ORIGIN + '/listen/' + t.id + '/',
+        short_url: t.shortId ? SITE_ORIGIN + '/listen/' + t.shortId + '/' : null,
+      } : null,
+      is_playing: !!currentId && !audio.paused,
+      position: Math.round(audio.currentTime * 10) / 10,
+      duration: Math.round(duration * 10) / 10,
+      queue: { position: queuePos, total: queue.length },
+      shuffle: shuffleOn,
+      repeat: repeatMode,
+    };
+  }
+  function postLaPlayaState(source, origin) {
+    var src = source || (laplayaController && laplayaController.source);
+    var org = origin || (laplayaController && laplayaController.origin);
+    if (!src || !src.postMessage || !org) return;
+    try { src.postMessage(laplayaState(), org); } catch (e) { /* gone */ }
+  }
+  function setShuffle(on) {
+    // toggleShuffle() is toggle-only and refuses to turn on when the
+    // queue is under 2 tracks; only toggle when the state differs.
+    if (typeof on === 'boolean') {
+      if (on !== shuffleOn) toggleShuffle();
+    } else {
+      toggleShuffle();
+    }
+  }
+  function setRepeat(mode) {
+    if (mode === 'off' || mode === 'all' || mode === 'one') {
+      repeatMode = mode;
+      renderFS();
+    } else {
+      cycleRepeat();
+    }
+  }
+  function laplayaSeek(msg) {
+    var dur = (audio.duration && isFinite(audio.duration)) ? audio.duration : null;
+    var target;
+    if (typeof msg.position === 'number') target = msg.position;
+    else if (typeof msg.seconds === 'number') target = audio.currentTime + msg.seconds;
+    else return false;
+    if (dur !== null) target = Math.max(0, Math.min(dur, target));
+    else target = Math.max(0, target);
+    audio.currentTime = target;
+    lastTime = audio.currentTime;
+    if (!fsScrubbing && fsSeek) fsSeek.value = audio.currentTime;
+    if (fsElapsed) fsElapsed.textContent = fmt(audio.currentTime);
+    return true;
+  }
+  function handleLaPlayaCommand(msg) {
+    switch (msg.cmd) {
       case 'play':
-        if (arg && tracks[arg]) { playFromList(arg); return true; }
-        if (arg) return false; // unknown track id: do nothing, say so
+        if (msg.id && tracks[msg.id]) { playFromList(msg.id); return true; }
+        if (msg.id) return false; // unknown track id: do nothing
         if (currentId) { audio.play().catch(function () {}); return true; }
         var first = firstPlayableId();
         if (first) { playFromList(first); return true; }
@@ -2464,43 +2522,61 @@
       case 'toggle':
         toggle();
         return true;
+      case 'stop':
+        stopTrack();
+        return true;
       case 'next':
         playNext();
         return true;
       case 'prev':
         playPrev();
         return true;
-      case 'queue':
-        openSheet();
-        return true;
-      case 'open-player':
-        openFS();
-        return true;
-      case 'close':
-        if (sheetOpen()) { closeSheet(); return true; }
-        if (fsEl && !fsEl.hidden) { closeFS(); return true; }
+      case 'seek':
+        return laplayaSeek(msg);
+      case 'volume':
+        if (typeof msg.level === 'number') {
+          audio.volume = Math.max(0, Math.min(1, msg.level));
+          return true;
+        }
         return false;
-      case 'status':
+      case 'mute':
+        audio.muted = (typeof msg.muted === 'boolean') ? msg.muted : !audio.muted;
+        return true;
+      case 'shuffle':
+        setShuffle(msg.on);
+        return true;
+      case 'repeat':
+        setRepeat(msg.mode);
+        return true;
+      case 'queue':
+        if (typeof msg.open === 'boolean') { if (msg.open) openSheet(); else closeSheet(); }
+        else if (sheetOpen()) closeSheet(); else openSheet();
+        return true;
+      case 'fullscreen':
+        if (typeof msg.open === 'boolean') { if (msg.open) openFS(); else closeFS(); }
+        else if (fsEl && !fsEl.hidden) closeFS(); else openFS();
+        return true;
+      case 'filter':
+        toggleFilter();
+        return true;
+      case 'getState':
         return true;
       default:
         return false;
     }
   }
   window.addEventListener('message', function (ev) {
-    if (!remoteAllowed(ev.origin)) return;
+    if (!laplayaAllowed(ev.origin)) return;
     var msg = ev.data || {};
-    if (msg.type !== 'demo-command') return;
-    var ok = handleRemoteCommand(msg.cmd, msg.arg);
-    // let audio.play()/pause() settle before reporting state.
+    if (msg.type !== 'laplaya') return;
+    var ok = handleLaPlayaCommand(msg);
+    if (!ok) return;
+    // remember the controller; state goes back to it on every change.
+    laplayaController = { source: ev.source, origin: ev.origin };
+    // let audio.play()/pause()/seek settle before reporting state.
     var src = ev.source;
     var origin = ev.origin;
-    setTimeout(function () {
-      if (!src || !src.postMessage) return;
-      var st = remoteState();
-      st.ok = ok;
-      st.cmd = msg.cmd;
-      try { src.postMessage(st, origin); } catch (e) { /* gone */ }
-    }, 200);
+    setTimeout(function () { postLaPlayaState(src, origin); }, 200);
   });
 
   setupMediaSession();
