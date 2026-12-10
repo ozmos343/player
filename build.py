@@ -624,6 +624,16 @@ ul.queue li.played a.t{color:#9aa79f}
 #add-queue-list .st.done{border-color:#00ff66;color:#00ff66}
 #add-queue-list .st.downloading{border-color:#ffb000;color:#ffb000}
 #add-queue-list .st.tagging{border-color:#00e5d0;color:#00e5d0}
+#add-queue-list .st.cancelling{border-color:#ffb000;color:#ffb000}
+#add-queue-list button{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 14px;min-height:44px;flex:none}
+#add-queue-list button:disabled{color:#555;border-color:#333;cursor:default}
+ul.tracks li button.r-del{background:#0a0a0a;color:#ff00c8;border:1px solid #ff00c8;font:inherit;cursor:pointer;padding:8px 14px;min-height:44px;flex:none}
+ul.tracks li button.r-del:disabled{color:#555;border-color:#333;cursor:default}
+#add-clear-done{background:#0a0a0a;color:#00e5d0;border:1px solid #00e5d0;font:inherit;cursor:pointer;padding:8px 14px;min-height:44px;margin:12px 0}
+#add-clear-done:disabled{color:#555;border-color:#333;cursor:default}
+#add-history-list{list-style:none;margin:0;padding:0;max-width:640px}
+#add-history-list li{padding:8px 0;border-bottom:1px solid #111;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#add-history-list .st{font-size:12px;padding:1px 8px;border:1px solid #00ff66;color:#00ff66;white-space:nowrap}
 #add-pass{border:1px dashed #ff00c8;padding:16px;margin:16px 0;max-width:640px}
 #add-pass input{background:#0a0a0a;color:#d8ffe9;border:1px solid #ff00c8;padding:10px 12px;font:inherit;margin-right:8px}
 #add-pass button{background:#ff00c8;color:#050505;border:0;font:inherit;font-weight:700;cursor:pointer;padding:10px 16px;min-height:44px}
