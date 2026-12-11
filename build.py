@@ -709,6 +709,16 @@ ul.tracks li.playing::before{content:"▶";color:var(--green);flex:none}
 .wordmark:hover{color:var(--green);text-decoration:none}
 .wordmark a{color:var(--green);text-decoration:none}
 h1.wordmark{margin:0;font-size:22px}
+/* narrow screens: the wordmark truncated to "la.play…" at phone width
+   (oz, dec 11, 2026) — four 48px header buttons + 12px gaps + padding
+   left it ~118px, and wider theme fonts overflow that. tighten the
+   bar and shrink the wordmark a step so the whole word fits; buttons
+   stay >=44px touch targets. */
+@media (max-width:480px){
+.topbar{gap:4px;padding-left:12px;padding-right:12px}
+.menu-btn,.menu summary{min-width:44px;padding:0 6px}
+.wordmark{font-size:18px;letter-spacing:0}
+}
 .menu{position:relative;flex:none}
 .menu summary{list-style:none;cursor:pointer;color:var(--cyan);font-size:22px;line-height:1;min-width:48px;min-height:48px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;padding:0 10px;transition:color .15s,background .15s;-webkit-tap-highlight-color:transparent}
 .menu summary::-webkit-details-marker{display:none}
@@ -759,14 +769,42 @@ a{transition:color .15s}
 #pl-chooser .close{margin-top:12px;background:var(--pane);color:var(--muted);border:1px solid var(--line-strong);font:inherit;cursor:pointer;padding:6px 12px}
 /* table rows: the whole row is the tap target, not just the words */
 ul.tracks li{display:flex;align-items:center;gap:8px;padding:12px 4px;border-bottom:1px solid var(--row);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-ul.tracks li a.t{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:10px;align-items:baseline;color:var(--text)}
-ul.tracks li a.t.has-artist{grid-template-columns:minmax(0,1fr) auto auto auto auto}
-ul.tracks li .t-artist{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+/* track-row columns (oz, dec 11, 2026): the title wins. the old grid
+   (minmax(0,1fr) auto auto auto) gave artist/source/duration/+ their
+   full width first and the title the leftovers — 3-4 chars at phone
+   width. now title/artist/source share the flexible space 3:1:1 and
+   duration (and the on-suno badge) size to content, so every column
+   ellipsizes instead of the title starving. artist/source text is
+   capped (180/140px) so wide rows don't balloon them; the leftover
+   goes to the title. column visibility is a settings toggle
+   (assets/appearance.js, player:columns): hiding a column zeroes its
+   track via the --trk-* vars and display:none's the spans, so all 8
+   combinations lay out with no template variants. spacing is
+   padding-left on the spans, not grid gap, so a hidden (0px) track
+   costs no gap. explicit grid-column placement keeps the on-suno
+   badge's presence/absence from shifting duration. the + button is
+   a flex sibling of the link in the li, outside this grid. */
+:root{--trk-artist:minmax(0,1fr);--trk-src:minmax(0,1fr);--trk-dur:auto}
+html[data-col-artist="off"]{--trk-artist:0px}
+html[data-col-src="off"]{--trk-src:0px}
+html[data-col-dur="off"]{--trk-dur:0px}
+html[data-col-artist="off"] ul.tracks li .t-artist,html[data-col-artist="off"] ul.queue li .q-artist{display:none}
+html[data-col-src="off"] ul.tracks li .src{display:none}
+html[data-col-dur="off"] ul.tracks li .dur,html[data-col-dur="off"] ul.queue li .dur{display:none}
+ul.tracks li a.t{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,3fr) var(--trk-src) auto var(--trk-dur);align-items:baseline;color:var(--text)}
+ul.tracks li a.t.has-artist{grid-template-columns:minmax(0,3fr) var(--trk-artist) var(--trk-src) auto var(--trk-dur)}
+ul.tracks li .t-title{grid-column:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul.tracks li .t-artist{grid-column:2;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:180px;padding-left:10px}
+ul.tracks li a.t .src{grid-column:2}
+ul.tracks li a.t.has-artist .src{grid-column:3}
+ul.tracks li a.t .on-suno{grid-column:3}
+ul.tracks li a.t.has-artist .on-suno{grid-column:4}
+ul.tracks li a.t .dur{grid-column:4}
+ul.tracks li a.t.has-artist .dur{grid-column:5}
 ul.tracks li a.t:hover{color:var(--green)}
-ul.tracks li .t-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-ul.tracks li .dur{color:var(--muted);white-space:nowrap}
-ul.tracks li .src{color:var(--pink);font-size:12px;white-space:nowrap}
-ul.tracks li .on-suno{color:var(--cyan);font-size:12px;border:1px solid var(--cyan);padding:0 6px;white-space:nowrap}
+ul.tracks li .dur{color:var(--muted);white-space:nowrap;padding-left:10px}
+ul.tracks li .src{color:var(--pink);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:140px;padding-left:10px}
+ul.tracks li .on-suno{color:var(--cyan);font-size:12px;border:1px solid var(--cyan);padding:0 6px;margin-left:10px;white-space:nowrap}
 ul.tracks li.playing{background:var(--tint2)}
 ul.tracks li.selected{background:var(--tint);outline:1px solid var(--green)}
 ul.tracks li.pg-hidden{display:none}
@@ -872,11 +910,11 @@ html.fs-open,html.fs-open body{overflow:hidden}
 /* queue rows: the same table as the track lists */
 ul.queue{list-style:none;margin:0;padding:0}
 ul.queue li{display:flex;align-items:center;gap:8px;padding:12px 4px;border-bottom:1px solid var(--row);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-ul.queue li a.t{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:baseline;color:var(--text)}
+ul.queue li a.t{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,3fr) var(--trk-artist) var(--trk-dur);align-items:baseline;color:var(--text)}
 ul.queue li a.t:hover{color:var(--green)}
-ul.queue li .t-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-ul.queue li .q-artist{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
-ul.queue li .dur{color:var(--muted);white-space:nowrap}
+ul.queue li .t-title{grid-column:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul.queue li .q-artist{grid-column:2;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:180px;padding-left:10px}
+ul.queue li .dur{grid-column:3;color:var(--muted);white-space:nowrap;padding-left:10px}
 ul.queue li.playing{background:var(--tint2)}
 ul.queue li.playing a.t{color:var(--green)}
 ul.queue li.played a.t{color:var(--muted)}
@@ -1084,7 +1122,11 @@ with open(os.path.join(SRC, "assets/style.css"), "w") as f:
 # the palette for the stored theme, falling back to the legacy
 # player:scheme key (terminal only) when the map has no terminal
 # entry yet. hub/playa have no palette, so no data-palette then.
-APPLY_SCRIPT = """<script>try{var d=document.documentElement;var f=localStorage.getItem('player:font');if(f)d.dataset.font=f;var t=localStorage.getItem('player:theme');if(t)d.dataset.theme=t;var p=localStorage.getItem('player:palettes');var pal='';if(p){try{var m=JSON.parse(p);if(m&&m[t||'hub'])pal=m[t||'hub'];}catch(e){}}if(!pal){var s=localStorage.getItem('player:scheme');if(s&&(t==='terminal'||!t))pal=s;}if(pal)d.dataset.palette=pal;}catch(e){}</script>"""
+# track-row column visibility (player:columns, {artist,src,dur}
+# booleans, default all shown) rides along the same way: a hidden
+# column becomes data-col-<name>="off" on <html> before first paint,
+# and the row css zeroes that track (see the --trk-* vars).
+APPLY_SCRIPT = """<script>try{var d=document.documentElement;var f=localStorage.getItem('player:font');if(f)d.dataset.font=f;var t=localStorage.getItem('player:theme');if(t)d.dataset.theme=t;var p=localStorage.getItem('player:palettes');var pal='';if(p){try{var m=JSON.parse(p);if(m&&m[t||'hub'])pal=m[t||'hub'];}catch(e){}}if(!pal){var s=localStorage.getItem('player:scheme');if(s&&(t==='terminal'||!t))pal=s;}if(pal)d.dataset.palette=pal;var c=localStorage.getItem('player:columns');if(c){try{var cm=JSON.parse(c);if(cm){if(cm.artist===false)d.dataset.colArtist='off';if(cm.src===false)d.dataset.colSrc='off';if(cm.dur===false)d.dataset.colDur='off';}}catch(e){}}}catch(e){}</script>"""
 
 def head(title, desc, url, og_img):
     return f"""<!doctype html>
@@ -1264,6 +1306,12 @@ def settings_markup():
 <label><input type="radio" name="tap-action" value="add" /> add to queue</label>
 </div>
 <div class="set-row"><label><input type="checkbox" id="set-open-player" /> open the full-screen player when a song starts</label></div>
+<div class="set-row"><span>track row columns:</span>
+<label><input type="checkbox" id="set-col-artist" checked /> artist</label>
+<label><input type="checkbox" id="set-col-src" checked /> source</label>
+<label><input type="checkbox" id="set-col-dur" checked /> duration</label>
+</div>
+<p class="sub">hide a column to give track titles more room — applies to the library, files, artist, album and playlist lists and the queue.</p>
 </section>
 <section id="shortcuts">
 <h2>keyboard shortcuts</h2>

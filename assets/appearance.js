@@ -1,4 +1,6 @@
-// assets/appearance.js — font + theme + palette choice for la.playa.
+// assets/appearance.js — font + theme + palette choice for la.playa,
+// plus track-row column visibility (artist/source/duration toggles,
+// player:columns — see storedColumns below).
 // model (oz, Dec 10, 2026): a theme is a reskin — a whole visual
 // language — and a palette is a color scheme inside a theme, wherever
 // the theme has palettes. terminal keeps its 34 palettes; bbs has a
@@ -31,6 +33,7 @@
   var THEME_KEY = 'player:theme';
   var PALETTES_KEY = 'player:palettes';
   var LB_KEY = 'player:living-bg'; // 'off' turns the living background off; anything else (or absent) is on
+  var COLUMNS_KEY = 'player:columns'; // {artist,src,dur} booleans; absent/true = shown
   var SCHEME_KEY = 'player:scheme'; // legacy, terminal only, read once
   var FONT_DEFAULT = 'gohu';
   var THEME_DEFAULT = 'hub';
@@ -131,6 +134,42 @@
   }
   function savePalettes(map) {
     try { localStorage.setItem(PALETTES_KEY, JSON.stringify(map)); } catch (e) { /* no storage */ }
+  }
+
+  // track-row columns (oz, dec 11, 2026): artist/source/duration can
+  // each be hidden to give titles room at phone width. defaults all
+  // shown; a stored false hides. the state lives on <html> as
+  // data-col-<name>="off" (set pre-paint by build.py's apply script,
+  // maintained here) and the row css does the rest — zeroed grid
+  // track + display:none — so server-built rows, client-built rows
+  // (playlists, /add) and queue rows all inherit it from css alone.
+  var COLUMN_NAMES = ['artist', 'src', 'dur'];
+  function storedColumns() {
+    var cols = { artist: true, src: true, dur: true };
+    try {
+      var raw = localStorage.getItem(COLUMNS_KEY);
+      if (raw) {
+        var m = JSON.parse(raw);
+        if (m && typeof m === 'object') {
+          for (var i = 0; i < COLUMN_NAMES.length; i++) {
+            if (m[COLUMN_NAMES[i]] === false) cols[COLUMN_NAMES[i]] = false;
+          }
+        }
+      }
+    } catch (e) { /* no storage: defaults */ }
+    return cols;
+  }
+  function applyColumns(cols) {
+    var d = document.documentElement;
+    for (var i = 0; i < COLUMN_NAMES.length; i++) {
+      var name = COLUMN_NAMES[i];
+      var attr = 'col' + name.charAt(0).toUpperCase() + name.slice(1);
+      if (cols[name] === false) d.dataset[attr] = 'off';
+      else delete d.dataset[attr];
+      var chk = document.getElementById('set-col-' + name);
+      if (chk) chk.checked = cols[name] !== false;
+    }
+    try { localStorage.setItem(COLUMNS_KEY, JSON.stringify(cols)); } catch (e) { /* no storage */ }
   }
 
   function storedLivingBg() {
@@ -264,9 +303,21 @@
         applyLivingBg();
       });
     }
+    COLUMN_NAMES.forEach(function (name) {
+      var chk = document.getElementById('set-col-' + name);
+      if (chk && !chk.dataset.columnsWired) {
+        chk.dataset.columnsWired = '1';
+        chk.addEventListener('change', function () {
+          var cols = storedColumns();
+          cols[name] = !!chk.checked;
+          applyColumns(cols);
+        });
+      }
+    });
     applyFont(storedFont());
     applyTheme(storedTheme());
     applyLivingBg();
+    applyColumns(storedColumns());
   }
 
   window.__appearance = {
@@ -278,6 +329,8 @@
     storedFont: storedFont,
     storedTheme: storedTheme,
     storedPalette: storedPalette,
+    storedColumns: storedColumns,
+    applyColumns: applyColumns,
     FONTS: FONTS,
     THEMES: THEMES,
     THEME_FONTS: THEME_FONTS,
