@@ -809,10 +809,15 @@
       }
       shuffleOn = false;
     }
+    showToast(shuffleOn ? 'shuffle on' : 'shuffle off');
     renderFS();
   }
   function cycleRepeat() {
     repeatMode = repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off';
+    // name the state out loud: all vs one differ only by a tiny
+    // badge on the button, which read as "repeat-one only" (oz,
+    // Dec 11, 2026). same toast idiom as volume/mute/visualizer.
+    showToast('repeat ' + repeatMode);
     renderFS();
   }
 
