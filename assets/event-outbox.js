@@ -249,6 +249,14 @@
       oz_present: !!stored(OZ_TOKEN_KEY),
     };
     if (fields.via === 'share') ev.via = 'share';
+    // local files (stage 3): the server has no _meta for them, so
+    // title/artist ride along — for local: ids only. library
+    // events never carry client display text; _meta is truth.
+    if (typeof fields.track_id === 'string' &&
+        fields.track_id.indexOf('local:') === 0) {
+      if (fields.title) ev.title = String(fields.title).slice(0, 200);
+      if (fields.artist) ev.artist = String(fields.artist).slice(0, 200);
+    }
     if (!ev.sid) delete ev.sid;
     return putEvent(ev).then(function () {
       trimOutbox();

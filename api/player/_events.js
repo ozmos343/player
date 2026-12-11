@@ -30,6 +30,13 @@
 //   not false, so a visitor event queued before oz logged in on
 //   the same browser doesn't become personal at flush time. the
 //   token itself is never stored.
+// - local files (stage 3, Dec 11, 2026): track_id `local:<hash>`
+//   (client-minted from name+size) is accepted without _meta —
+//   the file never leaves the device, only this listen metadata
+//   does. title/artist ride in the payload for local events only
+//   (library events ignore client title/artist; _meta is truth),
+//   sanitized: control chars stripped, capped 200 chars. stored
+//   source is 'local'; stats count it like any track.
 // - stored event shape = the existing player:plays shape plus
 //   event_id, client_ts, received_at; ts = client_ts (stats day
 //   attribution; _stats rollup reads ts and ignores extras).
@@ -46,6 +53,17 @@ const EVENT_ID_TTL_SECONDS = 90 * 24 * 3600; // dedupe retention
 const FUTURE_SKEW_MS = 24 * 3600 * 1000;
 const PAST_LIMIT_MS = 365 * 24 * 3600 * 1000;
 
+const LOCAL_ID_RE = /^local:[a-z0-9]{8,64}$/;
+
+// client-supplied display text (local events only): strip control
+// chars, collapse whitespace, cap length. never trusted as markup —
+// stats/recaps render it as text, and this keeps the log clean.
+function cleanText(value, cap) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, cap || 200);
+}
+
 function validateEvent(raw, now) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { reason: 'not an object' };
@@ -56,7 +74,14 @@ function validateEvent(raw, now) {
     return { id, reason: 'bad type' };
   }
   const trackId = String(raw.track_id || '');
-  const meta = META[trackId];
+  let meta = META[trackId];
+  if (!meta && LOCAL_ID_RE.test(trackId)) {
+    meta = {
+      title: cleanText(raw.title) || 'local file',
+      artist: cleanText(raw.artist),
+      source: 'local',
+    };
+  }
   if (!meta) return { id, reason: 'unknown track' };
   const listened = Number(raw.listened_seconds);
   if (!Number.isFinite(listened) || listened < 0 || listened > 86400) {

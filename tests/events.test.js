@@ -248,3 +248,65 @@ test('stats: mixed old + new events roll up, by_day uses client day', async () =
     global.fetch = origFetch;
   }
 });
+
+// local files (stage 3): local:<hash> ids accepted without _meta,
+// title/artist from payload (sanitized), source 'local', counted
+// in personal stats like any track. library events ignore client
+// display text; malformed local ids still reject.
+test('local: events accepted, sanitized, source local', async () => {
+  seed();
+  const res = await post({
+    oztoken: OZ_TOKEN,
+    events: [
+      ev('loc1', { track_id: 'local:abcdef0123456789', oz_present: true,
+        title: 'my demo\u0007 take 2', artist: 'oz  ' }),
+      ev('loc2', { track_id: 'local:abcdef0123456789', type: 'listen',
+        oz_present: true, title: 'x'.repeat(300) }),
+      ev('loc-bad', { track_id: 'local:UPPER!!', title: 'nope' }),
+      ev('loc-short', { track_id: 'local:abc', title: 'nope' }),
+      ev('lib-spoof', { track_id: 'sc:1', title: 'spoofed', artist: 'spoofed' }),
+    ],
+  });
+  assert.deepEqual(res.body.accepted.sort(), ['lib-spoof', 'loc1', 'loc2']);
+  assert.equal(res.body.rejected.length, 2);
+  const byId = {};
+  for (const raw of lists.get(lib.PLAYS_KEY)) {
+    const e = JSON.parse(raw);
+    byId[e.event_id] = e;
+  }
+  assert.equal(byId.loc1.source, 'local');
+  assert.equal(byId.loc1.title, 'my demo take 2');
+  assert.equal(byId.loc1.artist, 'oz');
+  assert.equal(byId.loc1.oz, true);
+  assert.equal(byId.loc2.title.length, 200);
+  assert.equal(byId['lib-spoof'].title, 'song one');
+  assert.equal(byId['lib-spoof'].source, 'soundcloud');
+});
+
+test('stats: local events roll up in personal totals + by_source', async () => {
+  seed();
+  const stats = require(path.join(__dirname, '..', 'api/player/_stats.js'));
+  const local = { track_id: 'local:abcdef0123456789', title: 'demo', artist: 'oz',
+    source: 'local', ts: '2026-12-11T20:00:00.000Z', listened_seconds: 90,
+    type: 'play', oz: true, sid: 's' };
+  lists.set(lib.PLAYS_KEY, [JSON.stringify(local)]);
+  const origFetch = global.fetch;
+  global.fetch = async (url, opts) => {
+    const commands = JSON.parse(opts.body);
+    const results = commands.map(([op, key]) => {
+      if (op === 'LRANGE') return { result: lists.get(key) || [] };
+      return { result: null };
+    });
+    return { ok: true, status: 200, json: async () => results };
+  };
+  try {
+    const res = mockRes();
+    await stats({ method: 'GET', query: { year: '2026' } }, res);
+    assert.equal(res.body.total_plays, 1);
+    assert.equal(res.body.total_seconds, 90);
+    assert.equal(res.body.by_source.local.plays, 1);
+    assert.equal(res.body.top_tracks[0].title, 'demo');
+  } finally {
+    global.fetch = origFetch;
+  }
+});
