@@ -598,6 +598,13 @@ with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
 
 # ---- css ---------------------------------------------------------------
 CSS = """:root{--bg:#050505;--pane:#0b0b0a;--pane2:#0e0e0c;--row:#111010;--line:#26261f;--line-strong:#333330;--dim:#565551;--text:#eceade;--muted:#a3a294;--green:#00ff66;--amber:#e8a020;--pink:#ff00c8;--cyan:#00e5d0;--red:#ff2a00;--tint:#131a13;--tint2:#0d2b18;--on-green:#04140a;--on-cyan:#04140a;--on-pink:#04140a;--mono:'GohuFont','Symbols Nerd Font Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+/* canonical --theme-* aliases for the shared selector component
+   (themes.casuconsulto.click/selector.css tints from canonical
+   tokens only; without these it renders neutral-dark in every
+   theme — dashboard adoption lesson, dec 11, 2026). they alias the
+   player vars, so they follow theme + palette automatically.
+   attention has no player var; amber is the closest signal. */
+:root{--theme-background:var(--bg);--theme-surface:var(--pane);--theme-surface-raised:var(--pane2);--theme-separator:var(--row);--theme-border:var(--line);--theme-border-strong:var(--line-strong);--theme-dim:var(--dim);--theme-text:var(--text);--theme-muted:var(--muted);--theme-positive:var(--green);--theme-warning:var(--amber);--theme-attention:var(--amber);--theme-highlight:var(--pink);--theme-info:var(--cyan);--theme-danger:var(--red);--theme-tint:var(--tint);--theme-tint-active:var(--tint2);--theme-on-positive:var(--on-green);--theme-on-info:var(--on-cyan);--theme-on-highlight:var(--on-pink)}
 /* theme vars: the base :root above holds the hub defaults (the global
    default). --mono is gohufont: gohu is the default font for the
    entire site (oz, Dec 10) — every project starts on gohu unless a
@@ -835,7 +842,8 @@ ul.tracks li.pg-hidden{display:none}
 .kb-warn button{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:4px 10px;min-height:32px;margin-left:8px}
 .kb-reset-all{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:6px 12px;min-height:36px;margin-top:8px}
 .kb-reset-all:hover{border-color:var(--green);color:var(--green)}
-/* font + theme picker (assets/appearance.js wires the selects) */
+/* font + theme picker (shared selector component mounts here;
+   assets/appearance.js wires the mount + living-bg toggle) */
 #appearance{margin:24px 0;border:1px dashed var(--line-strong);padding:12px 16px}
 #appearance h2{margin:0 0 8px;border:0}
 /* full-screen player overlay — jetaudio-like: back nav on top, song
@@ -1115,18 +1123,32 @@ with open(os.path.join(SRC, "assets/style.css"), "w") as f:
     f.write(CSS)
 
 # ---- shared head -------------------------------------------------------
-# applied before first paint, so a stored font/theme never flashes the
-# default first. plain string (not an f-string) — the braces would break
-# head()'s f-string below. the palette is stored per theme
-# (player:palettes, a theme->palette json map); the script applies
-# the palette for the stored theme, falling back to the legacy
-# player:scheme key (terminal only) when the map has no terminal
-# entry yet. hub/playa have no palette, so no data-palette then.
-# track-row column visibility (player:columns, {artist,src,dur}
-# booleans, default all shown) rides along the same way: a hidden
-# column becomes data-col-<name>="off" on <html> before first paint,
-# and the row css zeroes that track (see the --trk-* vars).
-APPLY_SCRIPT = """<script>try{var d=document.documentElement;var f=localStorage.getItem('player:font');if(f)d.dataset.font=f;var t=localStorage.getItem('player:theme');if(t)d.dataset.theme=t;var p=localStorage.getItem('player:palettes');var pal='';if(p){try{var m=JSON.parse(p);if(m&&m[t||'hub'])pal=m[t||'hub'];}catch(e){}}if(!pal){var s=localStorage.getItem('player:scheme');if(s&&(t==='terminal'||!t))pal=s;}if(pal)d.dataset.palette=pal;var c=localStorage.getItem('player:columns');if(c){try{var cm=JSON.parse(c);if(cm){if(cm.artist===false)d.dataset.colArtist='off';if(cm.src===false)d.dataset.colSrc='off';if(cm.dur===false)d.dataset.colDur='off';}}catch(e){}}}catch(e){}</script>"""
+# theme state pre-paint, two scripts, both local and synchronous:
+# 1. the shared boot snippet (assets/theme-boot.js, vendored verbatim
+#    from themes.casuconsulto.click/boot-snippet.txt — regenerate by
+#    re-fetching that url when definitions change) reads the
+#    casu-theme cookie and sets data-theme/data-palette/data-font on
+#    <html>. config rides on the script tag: host la.playa, only the
+#    four themes the player has structural css for, all 21 vendored
+#    font slugs, hub default. a cookie pick outside the four (e.g.
+#    paper from the dashboard) falls back to hub, cookie preserved.
+# 2. the legacy/columns script: with no casu-theme cookie yet, the
+#    pre-adoption player:* keys paint the stored pick (the adoption
+#    shim in assets/appearance.js transcribes them into the cookie
+#    on first load; bbs navy paints as ansi, its central name).
+#    track-row column visibility (player:columns) rides along the
+#    same way: a hidden column becomes data-col-<name>="off" before
+#    first paint, and the row css zeroes that track (--trk-* vars).
+with open(os.path.join(SRC, "assets/theme-boot.js")) as _f:
+    _BOOT_BODY = _f.read().strip()
+BOOT_SCRIPT = ('<script data-host="la.playa" data-default-theme="hub" '
+               'data-themes="hub,playa,bbs,terminal" '
+               'data-fonts="gohu,hack,3270,bigblueterm,daddytimemono,'
+               'departuremono,fantasquesansm,heavydata,hurmit,'
+               'iosevkatermslab,lekton,monofur,monoid,mononoki,mplus,'
+               'opendyslexic,profont,proggyclean,shuretechmono,'
+               'terminess,system">\n' + _BOOT_BODY + '\n</script>')
+LEGACY_SCRIPT = """<script>try{var d=document.documentElement;if(document.cookie.indexOf('casu-theme=')<0){var f=localStorage.getItem('player:font');if(f)d.dataset.font=f;var t=localStorage.getItem('player:theme');if(t)d.dataset.theme=t;var p=localStorage.getItem('player:palettes');var pal='';if(p){try{var m=JSON.parse(p);if(m&&m[t||'hub'])pal=m[t||'hub'];}catch(e){}}if(!pal){var s=localStorage.getItem('player:scheme');if(s&&(t==='terminal'||!t))pal=s;}if(pal==='navy')pal='ansi';if(pal)d.dataset.palette=pal;}var c=localStorage.getItem('player:columns');if(c){try{var cm=JSON.parse(c);if(cm){if(cm.artist===false)d.dataset.colArtist='off';if(cm.src===false)d.dataset.colSrc='off';if(cm.dur===false)d.dataset.colDur='off';}}catch(e){}}}catch(e){}</script>"""
 
 def head(title, desc, url, og_img):
     return f"""<!doctype html>
@@ -1155,13 +1177,15 @@ def head(title, desc, url, og_img):
 <meta name="apple-mobile-web-app-title" content="la.playa" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="manifest" href="/manifest.json" />
+{BOOT_SCRIPT}
+{LEGACY_SCRIPT}
 <link rel="stylesheet" href="/assets/style.css" />
 <link rel="stylesheet" href="/assets/fonts.css" />
 <link rel="stylesheet" href="/assets/themes.css" />
 <link rel="stylesheet" href="/assets/themes-playa.css" />
 <link rel="stylesheet" href="/assets/themes-language.css" />
 <link rel="stylesheet" href="/assets/living-background.css" />
-{APPLY_SCRIPT}
+<link rel="stylesheet" href="https://themes.casuconsulto.click/selector.css" />
 <link rel="icon" href="/apple-touch-icon.png" />
 </head>
 """
@@ -1327,44 +1351,8 @@ def settings_markup():
 </section>
 <section id="appearance">
 <h2>font + theme</h2>
-<p class="sub">picking a theme switches to that theme's preferred font; picking a font yourself after that sticks until the next theme change. themes with palettes get a palette picker — the palette is remembered per theme. fonts are self-hosted — no external loads. the symbols font sits behind every other font, so nerd glyphs render in any of them.</p>
-<div class="set-row"><label for="fontSelect">font</label>
-<select id="fontSelect">
-<option value="gohu">GohuFont</option>
-<option value="hack">Hack</option>
-<option value="3270">3270</option>
-<option value="bigblueterm">BigBlueTerm</option>
-<option value="daddytimemono">DaddyTimeMono</option>
-<option value="departuremono">DepartureMono</option>
-<option value="fantasquesansm">FantasqueSansM</option>
-<option value="heavydata">HeavyData</option>
-<option value="hurmit">Hurmit</option>
-<option value="iosevkatermslab">IosevkaTermSlab</option>
-<option value="lekton">Lekton</option>
-<option value="monofur">Monofur</option>
-<option value="monoid">Monoid</option>
-<option value="mononoki">Mononoki</option>
-<option value="mplus">M+</option>
-<option value="opendyslexic">OpenDyslexic</option>
-<option value="profont">ProFont</option>
-<option value="proggyclean">ProggyClean</option>
-<option value="shuretechmono">ShureTechMono</option>
-<option value="terminess">Terminess</option>
-<option value="system">System mono</option>
-</select></div>
-<div class="set-row"><label for="themeSelect">theme</label>
-<select id="themeSelect">
-<option value="hub">Hub (default)</option>
-<option value="playa">Playa</option>
-<option value="bbs">BBS</option>
-<option value="terminal">Terminal</option>
-</select></div>
-<div class="set-row" id="paletteRow" hidden><label for="paletteSelect">palette</label>
-<select id="paletteSelect">
-<!-- options are rendered per theme by assets/appearance.js: the 34
-     terminal palettes (dark/light groups) or the 5 bbs palettes.
-     single-palette themes (hub, playa) hide this row entirely. -->
-</select></div>
+<p class="sub">the shared casuconsulto.click selector — your pick is remembered across the whole site. picking a theme switches to that theme's preferred font; picking a font yourself after that sticks until the next theme change, or lock it to keep it across themes. themes with palettes get a palette picker — the palette is remembered per theme. fonts are self-hosted — no external loads. the symbols font sits behind every other font, so nerd glyphs render in any of them.</p>
+<div id="theme-selector"><p class="sub">theme selector loading…</p></div>
 <div class="set-row" id="livingBgRow"><label for="bgToggle">living background</label>
 <button id="bgToggle" type="button" aria-pressed="true">Living background · on</button></div>
 </section>
@@ -1453,6 +1441,7 @@ def player_chrome():
 </div>
 <script>window.__addService = {json.dumps(ADD_SERVICE_URL)};</script>
 <script defer src="/assets/keybinds.js"></script>
+<script defer src="https://themes.casuconsulto.click/selector.js"></script>
 <script defer src="/assets/appearance.js"></script>
 <script>window.DIRECTION04_QUIET_SEL = ".topbar, #oz-prompt, #nowbar, ul.tracks, details.group, .artist-row, #fs, #qsheet, .drawer, #appearance, #selbar, .queue";</script>
 <script defer src="/assets/glyph-field.js" data-quiet-sel=".topbar, #oz-prompt, #nowbar, ul.tracks, details.group, .artist-row, #fs, #qsheet, .drawer, #appearance, #selbar, .queue"></script>
