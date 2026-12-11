@@ -2,7 +2,8 @@
 
 status: stage 1 built Dec 11, 2026 (event-sourced listen tracking);
 stage 2 built Dec 11, 2026 (service worker app shell, below);
-stage 3 still spec. oz's sequence (Dec 11, 2026): (1) tracking
+stage 3 built Dec 11, 2026 (downloads + local files, below) —
+oz's sequence complete. oz's sequence (Dec 11, 2026): (1) tracking
 outbox + batch ingest, (2) service worker shell, (3) downloads +
 local files. stage 1 supersedes this spec's listen-counting
 assumptions (§5): events are event-sourced, not delta posts with a
@@ -32,6 +33,28 @@ are never intercepted; viz toggle offline (embed never loaded)
 keeps the art and toasts. manifest gained explicit id + scope "/"
 (ios web-app identity). laplaya-audio-v1 is already preserved by
 the activate cleanup for stage 3.
+
+stage 3 as built (§3-§5): assets/offline.js owns both collections.
+downloads: sequential batch fetch with real byte progress into
+laplaya-audio-v1 (audio + cover), idb records reconciled against
+cache keys on load (evicted = "missing — re-download"); the worker
+serves saved audio with 206 range slicing (open/suffix/416) and
+passes unsaved audio through storing nothing. actions: context
+menu, select bar, playlist button, artist/album download-all
+(confirm past 25), full-screen toggle; saved badge on rows;
+offline queue skips unsaved tracks with a toast. local files:
+picker + drag/drop on /local/, accept-by-extension (ios files app
+empty type) with a duration probe as decode validation, minimal
+id3v2 reader + filename fallback (no dependency), idb blobs,
+local:<sha256(name+size)> ids, same-file reimport replaces.
+listens + now-playing carry local: ids with sanitized
+title/artist; stats count them in personal totals, source 'local'.
+shared pool, 2 gb soft cap (settings + /offline/), persist()
+requested on first save and reported honestly. deviations: none
+from §3-§5 substance; §6's assets/local.js folded into
+assets/offline.js (one manager, two pages), and group download
+covers artist/album/playlist/select rather than index groups
+(whole collections — select mode is the deliberate path there).
 
 ## 0. what this is, and what it is not
 
