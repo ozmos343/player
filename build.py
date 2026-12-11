@@ -845,6 +845,12 @@ html.fs-open,html.fs-open body{overflow:hidden}
 .fs-viz-ctl select{background:var(--pane);color:var(--text);border:1px solid var(--line);font:inherit;padding:6px 8px;min-height:36px}
 .fs-viz-ctl input[type="range"]{accent-color:var(--green);width:120px}
 .fs-viz-ctl .fs-viz-sens-val{color:var(--muted);min-width:3ch}
+#fs-viz-fs-btn{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);cursor:pointer;min-width:44px;min-height:36px;border-radius:4px;display:flex;align-items:center;justify-content:center;padding:0 8px}
+#fs-viz-fs-btn:hover{border-color:var(--green);color:var(--green)}
+#fs-viz-fs-btn[aria-pressed="true"]{border-color:var(--green);color:var(--green)}
+#fs-viz-fs-btn .ic{width:20px;height:20px;display:block}
+#fs-viz-fs-exit{display:none;position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;z-index:2;background:rgba(0,0,0,.6);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:50%;width:48px;height:48px;cursor:pointer;font-size:20px;align-items:center;justify-content:center}
+#fs.viz-fs #fs-viz-fs-exit{display:flex}
 #fs .fs-bottom .jp-time{margin:0 0 4px}
 /* queue sheet: a bottom sheet, hidden unless engaged. slides up from
    the bottom, sits above the full-screen player so it can open from
@@ -1046,6 +1052,14 @@ ul.artist-rows{grid-template-columns:repeat(3,minmax(0,1fr))}
 .album-list{grid-template-columns:repeat(3,minmax(0,1fr))}
 #fs .fs-top,#fs .fs-mid,#fs .fs-bottom,#fs .fs-viz-ctl{max-width:1280px}
 }
+/* fullscreen visualizer: not full-bleed (the viz behind everything) —
+   the art panel itself goes fixed over the whole viewport, covering
+   every other control, while the audio keeps playing. a css overlay,
+   not the fullscreen api: ios safari only offers fullscreen for
+   <video>, so the api would do nothing on oz's phone. the selector
+   matches the desktop art rule's specificity and sits after every
+   media query, so it beats the desktop margin/min-height/ratio. */
+#fs.viz-fs .fs-mid .fs-art{position:fixed;inset:0;z-index:10;margin:0;padding:0;min-height:0;max-width:none;aspect-ratio:auto;background:#000}
 """
 os.makedirs(os.path.join(SRC, "assets"), exist_ok=True)
 with open(os.path.join(SRC, "assets/style.css"), "w") as f:
@@ -1341,9 +1355,9 @@ def player_chrome():
 <audio id="player" preload="metadata" crossorigin="anonymous"></audio>
 <div id="fs" hidden role="dialog" aria-label="now playing">
 <div class="fs-top"><button id="fs-close" type="button">&larr; back</button><span class="fs-top-btns"><button id="fs-viz-btn" type="button" aria-label="toggle visualizer" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><rect x="4" y="10" width="3" height="10"/><rect x="10.5" y="4" width="3" height="16"/><rect x="17" y="8" width="3" height="12"/></svg></button><button id="fs-queue-btn" type="button" aria-label="show queue"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="6" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="6" x2="20" y2="6"/><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="12" x2="20" y2="12"/><circle cx="5" cy="18" r="1.5" fill="currentColor" stroke="none"/><line x1="10" y1="18" x2="20" y2="18"/></svg></button></span></div>
-<div class="fs-viz-ctl"><label for="fs-viz-mode">reactivity</label><select id="fs-viz-mode" aria-label="visualizer reactivity mode"></select><label for="fs-viz-sens">sensitivity</label><input id="fs-viz-sens" type="range" min="0.05" max="2.5" step="0.05" value="0.6" aria-label="visualizer sensitivity" /><span class="fs-viz-sens-val" id="fs-viz-sens-val">0.6&times;</span></div>
+<div class="fs-viz-ctl"><label for="fs-viz-mode">reactivity</label><select id="fs-viz-mode" aria-label="visualizer reactivity mode"></select><label for="fs-viz-sens">sensitivity</label><input id="fs-viz-sens" type="range" min="0.05" max="2.5" step="0.05" value="0.6" aria-label="visualizer sensitivity" /><span class="fs-viz-sens-val" id="fs-viz-sens-val">0.6&times;</span><button id="fs-viz-fs-btn" type="button" aria-label="fullscreen visualizer" aria-pressed="false" title="fullscreen visualizer"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
 <div class="fs-mid">
-<div class="fs-art" aria-hidden="true"><iframe id="fs-viz" title="visualizer" aria-hidden="true" tabindex="-1" hidden></iframe><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">la.playa</span></div>
+<div class="fs-art" aria-hidden="true"><iframe id="fs-viz" title="visualizer" aria-hidden="true" tabindex="-1" hidden></iframe><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">la.playa</span><button id="fs-viz-fs-exit" type="button" aria-label="exit fullscreen visualizer" title="exit fullscreen (esc)">✕</button></div>
 <h2 id="fs-title">nothing playing</h2>
 <p class="sub" id="fs-artist"></p>
 <p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button> <button id="fs-copy" type="button">copy link</button></p>

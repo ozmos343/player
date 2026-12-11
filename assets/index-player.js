@@ -949,6 +949,24 @@
   }
   if (fsVizMode) { rebuildVizModeOptions(); fsVizMode.value = vizMode; fsVizMode.addEventListener('change', applyVizMode); }
   if (fsVizSens) { fsVizSens.value = String(vizSens); applyVizSens(); fsVizSens.addEventListener('input', applyVizSens); }
+  // Fullscreen visualizer: not full-bleed (the viz behind everything) —
+  // the art panel itself goes fixed over the whole viewport, covering
+  // every other control, while the audio keeps playing underneath. A
+  // css overlay, not the Fullscreen API: ios safari only offers
+  // fullscreen for <video>, so the api would do nothing on oz's phone.
+  // Exit is the corner button, esc, or turning the viz off — the
+  // toggle button itself is under the panel while fullscreen is on.
+  var fsVizFsBtn = document.getElementById('fs-viz-fs-btn');
+  var fsVizFsExit = document.getElementById('fs-viz-fs-exit');
+  function setVizFullscreen(on) {
+    if (!fsEl) return;
+    var want = on === undefined ? !fsEl.classList.contains('viz-fs') : !!on;
+    if (want && !vizOn) return; // fullscreen only makes sense with the viz on
+    fsEl.classList.toggle('viz-fs', want);
+    if (fsVizFsBtn) fsVizFsBtn.setAttribute('aria-pressed', String(want));
+  }
+  if (fsVizFsBtn) fsVizFsBtn.addEventListener('click', function () { setVizFullscreen(); });
+  if (fsVizFsExit) fsVizFsExit.addEventListener('click', function () { setVizFullscreen(false); });
   var vizAudio = null; // {ctx, analyser, bins} once attempted; false = unsupported
   var vizShadow = null; // a mirror of <audio id="player"> that the
   // analyser listens to — the analyser must NOT wrap the main element:
@@ -1050,6 +1068,7 @@
       vizStopLoop();
       vizPost({ type: '343-viz', cmd: 'pause' });
       if (fsViz) fsViz.hidden = true;
+      setVizFullscreen(false);
       showToast('visualizer off');
       return;
     }
@@ -1382,6 +1401,7 @@
   function closeFS() {
     if (fsEl) fsEl.hidden = true;
     document.documentElement.classList.remove('fs-open');
+    setVizFullscreen(false);
     if (vizOn) {
       vizStopLoop();
       vizPost({ type: '343-viz', cmd: 'pause' });
@@ -2710,6 +2730,7 @@
     if (ev.key === 'Escape') {
       closeMenus();
       if (sheetOpen()) { closeSheet(); return; }
+      if (fsEl && fsEl.classList.contains('viz-fs')) { setVizFullscreen(false); return; }
       if (fsEl && !fsEl.hidden) closeFS();
       closeCtx();
       closeChooser();
@@ -2819,6 +2840,7 @@
     closeChooser();
     closeSheet();
     closeMenus();
+    setVizFullscreen(false);
     if (filterInput) {
       filterInput.value = '';
       if (filterWrap) filterWrap.hidden = true;
