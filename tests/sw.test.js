@@ -156,6 +156,10 @@ test('install precaches shell, seeds / + data.json, skipWaiting', async () => {
   assert.ok(shell, 'versioned shell cache created');
   assert.ok(state.caches.get(shell).size >= 20, 'shell precached');
   assert.ok(state.caches.get('laplaya-pages-v1').has(ORIGIN + '/'), '/ seeded');
+  assert.ok(state.caches.get('laplaya-pages-v1').has(ORIGIN + '/offline/'),
+    '/offline/ seeded');
+  assert.ok(state.caches.get('laplaya-pages-v1').has(ORIGIN + '/local/'),
+    '/local/ seeded');
   assert.ok(state.caches.get('laplaya-data-v1').has(ORIGIN + '/data.json'),
     'data.json seeded');
   assert.ok(state.caches.get('laplaya-fonts-v1').size === 2, 'gohufont seeded');
@@ -175,7 +179,7 @@ test('activate deletes old shell, keeps stable + audio caches, claims', async ()
   assert.ok(state.caches.has('someone-elses-cache'), 'foreign cache untouched');
 });
 
-test('api, non-get, audio, viz iframe are never intercepted', async () => {
+test('api, non-get, viz iframe are never intercepted', async () => {
   const { dispatch, req } = loadSW();
   await dispatch('install');
   const cases = [
@@ -183,7 +187,6 @@ test('api, non-get, audio, viz iframe are never intercepted', async () => {
     req('/api/player/command?oztoken=x'),
     req('/api/player/now'),
     req('/settings/', { method: 'POST', mode: 'navigate' }),
-    req('https://audio.casuconsulto.click/track.mp3', { destination: 'audio' }),
     req('https://343.casuconsulto.click/embed/?embed=1', { destination: 'iframe' }),
     req('https://add.casuconsulto.click/api/library.json'),
     req('/sw.js'),
@@ -266,4 +269,72 @@ test('theme selector stale-while-revalidate', async () => {
   state.online = false;
   r = await dispatch('fetch', req(sel, { destination: 'script' }));
   assert.strictEqual(await r.response.text(), 'net:' + sel, 'cached selector offline');
+});
+
+// stage 3: downloaded audio serving. a saved track answers from
+// laplaya-audio-v1 with 206 range slicing; an unsaved track is a
+// network passthrough and is never stored by playing it.
+function rangeReq(url, range) {
+  return {
+    url, method: 'GET', mode: 'cors', destination: 'audio',
+    headers: { get: (n) => (n.toLowerCase() === 'range' ? range : null) },
+  };
+}
+
+test('downloaded audio: full + range + suffix + 416 from cache, offline', async () => {
+  const { state, dispatch } = loadSW();
+  await dispatch('install');
+  const url = 'https://audio.casuconsulto.click/saved.mp3';
+  state.caches.set('laplaya-audio-v1',
+    new Map([[url, { status: 200, body: '0123456789' }]]));
+  state.online = false;
+  state.fetchLog.length = 0;
+
+  let r = await dispatch('fetch', rangeReq(url, null));
+  assert.equal(r.response.status, 200);
+  assert.equal(await r.response.text(), '0123456789');
+
+  r = await dispatch('fetch', rangeReq(url, 'bytes=2-5'));
+  assert.equal(r.response.status, 206);
+  assert.equal(r.response.headers.get('content-range'), 'bytes 2-5/10');
+  assert.equal(r.response.headers.get('content-length'), '4');
+  assert.equal(r.response.headers.get('accept-ranges'), 'bytes');
+  assert.equal(await r.response.text(), '2345');
+
+  r = await dispatch('fetch', rangeReq(url, 'bytes=8-'));
+  assert.equal(r.response.status, 206);
+  assert.equal(await r.response.text(), '89');
+
+  r = await dispatch('fetch', rangeReq(url, 'bytes=-3'));
+  assert.equal(r.response.status, 206);
+  assert.equal(r.response.headers.get('content-range'), 'bytes 7-9/10');
+  assert.equal(await r.response.text(), '789');
+
+  r = await dispatch('fetch', rangeReq(url, 'bytes=99-100'));
+  assert.equal(r.response.status, 416);
+  assert.equal(r.response.headers.get('content-range'), 'bytes */10');
+
+  assert.equal(state.fetchLog.length, 0, 'no network for saved audio');
+});
+
+test('unsaved audio: network passthrough, never stored', async () => {
+  const { state, dispatch } = loadSW();
+  await dispatch('install');
+  const url = 'https://audio.casuconsulto.click/not-saved.mp3';
+  const r = await dispatch('fetch', rangeReq(url, 'bytes=0-'));
+  assert.equal(await r.response.text(), 'net:' + url);
+  const audioCache = state.caches.get('laplaya-audio-v1');
+  assert.ok(!audioCache || !audioCache.has(url),
+    'playing does not save');
+});
+
+test('downloaded cover wins over capped art cache', async () => {
+  const { state, dispatch, req } = loadSW();
+  await dispatch('install');
+  const cover = 'https://audio.casuconsulto.click/covers/saved.jpg';
+  state.caches.set('laplaya-audio-v1',
+    new Map([[cover, { status: 200, body: 'saved-cover' }]]));
+  state.online = false;
+  const r = await dispatch('fetch', req(cover, { destination: 'image' }));
+  assert.equal(await r.response.text(), 'saved-cover');
 });
