@@ -213,3 +213,38 @@ test('non-post rejected', async () => {
   await handler({ method: 'GET', query: {} }, res);
   assert.equal(res.statusCode, 405);
 });
+
+// stats rollup over mixed old-shape + new-shape events: extra
+// fields (event_id/client_ts/received_at) ignored, by_day from ts
+// (= client_ts for ingested events, so offline listens attribute
+// to the day they happened).
+test('stats: mixed old + new events roll up, by_day uses client day', async () => {
+  seed();
+  const stats = require(path.join(__dirname, '..', 'api/player/_stats.js'));
+  const old = { track_id: 'sc:1', title: 'song one', artist: 'artist a', source: 'soundcloud', ts: '2026-12-10T20:00:00.000Z', listened_seconds: 100, oz: true, sid: 's' };
+  const fresh = { ...old, ts: '2026-12-09T20:00:00.000Z', client_ts: '2026-12-09T20:00:00.000Z', received_at: '2026-12-11T20:00:00.000Z', event_id: 'e9', type: 'play', listened_seconds: 50 };
+  const delta = { ...fresh, event_id: 'e10', type: 'listen', listened_seconds: 30 };
+  lists.set(lib.PLAYS_KEY, [delta, fresh, old].map((e) => JSON.stringify(e)));
+  // LRANGE stub
+  const origFetch = global.fetch;
+  global.fetch = async (url, opts) => {
+    const commands = JSON.parse(opts.body);
+    const results = commands.map(([op, key]) => {
+      if (op === 'LRANGE') return { result: lists.get(key) || [] };
+      return origFetch(url, opts).then((r) => r.json()).then((d) => d[0]);
+    });
+    return { ok: true, status: 200, json: async () => results };
+  };
+  try {
+    const res = mockRes();
+    await stats({ method: 'GET', query: { year: '2026' } }, res);
+    assert.equal(res.body.total_plays, 2);
+    assert.equal(res.body.total_seconds, 180);
+    const days = Object.fromEntries(res.body.by_day.map((d) => [d.day, d]));
+    assert.equal(days['2026-12-09'].plays, 1);
+    assert.equal(days['2026-12-09'].seconds, 80);
+    assert.equal(days['2026-12-10'].seconds, 100);
+  } finally {
+    global.fetch = origFetch;
+  }
+});
