@@ -1058,8 +1058,17 @@ ul.artist-rows{grid-template-columns:repeat(3,minmax(0,1fr))}
    not the fullscreen api: ios safari only offers fullscreen for
    <video>, so the api would do nothing on oz's phone. the selector
    matches the desktop art rule's specificity and sits after every
-   media query, so it beats the desktop margin/min-height/ratio. */
+   media query, so it beats the desktop margin/min-height/ratio.
+   stacking-context trap (caught dec 10, 2026, live browser): .fs-mid
+   is position:relative + z-index:1, so it IS a stacking context, and
+   the panel's z-index:10 only competes inside it. .fs-bottom is also
+   z-index:1 but later in the dom, so it painted above the whole
+   .fs-mid subtree — the panel was full-viewport all along, the
+   transport just painted over it. the fix is to lift .fs-mid itself
+   above .fs-bottom while viz-fs is on; the panel then covers
+   everything, since it is opaque and fills the viewport. */
 #fs.viz-fs .fs-mid .fs-art{position:fixed;inset:0;z-index:10;margin:0;padding:0;min-height:0;max-width:none;aspect-ratio:auto;background:#000}
+#fs.viz-fs .fs-mid{z-index:20}
 """
 os.makedirs(os.path.join(SRC, "assets"), exist_ok=True)
 with open(os.path.join(SRC, "assets/style.css"), "w") as f:
