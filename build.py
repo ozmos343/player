@@ -277,7 +277,8 @@ def sync_add_ui():
                 f"(checkout at {TUNES_ADD_UI_DIR} — see ui/README.md)")
     with open(os.path.join(TUNES_ADD_UI_DIR, "add.js")) as f:
         js = f.read()
-    for marker in ("collectionKind", "refreshResultsHeader", "canPlayInline"):
+    for marker in ("collectionKind", "refreshResultsHeader", "canPlayInline",
+                   "renderSkippedDeleted"):
         assert marker in js, f"synced add.js is missing {marker} — stale ui/ checkout?"
     os.makedirs(os.path.join(SRC, "assets"), exist_ok=True)
     with open(os.path.join(SRC, "assets/add.js"), "w") as f:
@@ -1006,6 +1007,12 @@ ul.tracks li button.r-del:disabled{color:var(--dim);border-color:var(--line-stro
 #add-history-list{list-style:none;margin:0;padding:0;max-width:640px}
 #add-history-list li{padding:8px 0;border-bottom:1px solid var(--row);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #add-history-list .st{font-size:12px;padding:1px 8px;border:1px solid var(--green);color:var(--green);white-space:nowrap}
+#add-skipped-deleted{max-width:640px}
+#add-skipped-deleted .r-deleted-list{list-style:none;margin:0;padding:0}
+#add-skipped-deleted .r-deleted-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--row)}
+#add-skipped-deleted .r-deleted-name{flex:1;min-width:0;color:var(--amber)}
+#add-skipped-deleted button.r-redownload{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:8px 14px;min-height:44px;flex:none}
+#add-skipped-deleted button.r-redownload:disabled{color:var(--dim);border-color:var(--line-strong);cursor:default}
 #add-pass{border:1px dashed var(--pink);padding:16px;margin:16px 0;max-width:640px}
 #add-pass input{background:var(--pane);color:var(--text);border:1px solid var(--pink);padding:10px 12px;font:inherit;margin-right:8px}
 #add-pass button{background:var(--pink);color:var(--on-pink);border:0;font:inherit;font-weight:700;cursor:pointer;padding:10px 16px;min-height:44px}
@@ -1931,8 +1938,9 @@ for t in tracks:
                    if t.get("lyrics") else "")
     # delete button only for downloaded tracks: only those live in the
     # service library, so only those are deletable (see data-added in
-    # track_li). player.js hides it again unless this browser holds a
-    # live /add passcode session — visitors never see it.
+    # track_li). player.js shows it only to an oz browser (live /add
+    # session, or known-oz with a dead one — then it routes to /add/
+    # to log in); visitors never see it.
     del_btn = ' &middot; <button id="jp-delete" type="button">delete</button>' if t.get("added") else ""
     desc = f"{t['title']} — {t['artist']}. {dur(t['duration_ms'])}. {src_tag}."
     page = head(

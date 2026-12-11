@@ -224,52 +224,75 @@
     }
   });
   // delete, for downloaded tracks only: the button is baked into the
-  // page by build.py only when the track came from /add. it stays
-  // hidden unless this browser holds a live /add passcode session —
-  // the same GET /api/queue probe the shell uses — so visitors never
-  // see it. same call as /add's delete button: native confirm showing
-  // the title, then POST /api/delete with the session cookie. on
-  // success the button reads "deleted" and disables; the track is
-  // gone from the built library on the next rebuild. on failure the
-  // button flips to the service error, verbatim, for two seconds.
+  // page by build.py only when the track came from /add. it is shown
+  // to an oz browser — a live /add passcode session (the same GET
+  // /api/queue probe the shell uses), or a known-oz browser
+  // (localstorage player:knownOz / player:ozToken, same keys as the
+  // shell) whose /add session has died; that second case used to
+  // silently drop the button, which read as "delete is gone", so now
+  // it stays and tapping it routes to /add/ to log in. visitors with
+  // none of those signals never see it. same call as /add's delete
+  // button: native confirm showing the title, then POST /api/delete
+  // with the session cookie. on success the button reads "deleted"
+  // and disables; the track is gone from the built library on the
+  // next rebuild. on failure the button flips to the service error,
+  // verbatim, for two seconds.
   var delBtn = document.getElementById('jp-delete');
   var delService = (window.__addService || '').replace(/\/+$/, '');
   var delTitle = (document.querySelector('h1') || {}).textContent || trackId;
+  var delKnownOz = false;
+  try {
+    delKnownOz = window.localStorage.getItem('player:knownOz') === '1' ||
+      !!window.localStorage.getItem(OZ_TOKEN_KEY);
+  } catch (e) { /* private mode: no known-oz signal */ }
   if (delBtn && !delService) delBtn.remove();
   if (delBtn && delService) {
+    var delAuthed = false;
+    // known-oz sees the button right away (a tap before the probe
+    // lands routes to /add/, which is where a dead session sends it
+    // anyway); everyone else waits for the probe, so visitors never
+    // see it flash.
+    delBtn.hidden = !delKnownOz;
+    delBtn.addEventListener('click', function () {
+      if (!delAuthed) { window.location.href = '/add/'; return; }
+      if (!window.confirm('delete "' + delTitle + '" from the library? the mp3 and cover are removed from the disk.')) return;
+      delBtn.disabled = true;
+      delBtn.textContent = 'deleting…';
+      fetch(delService + '/api/delete', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: trackId }),
+      }).then(function (r2) {
+        return r2.json().then(function (d) { return { status: r2.status, body: d }; });
+      }).then(function (res) {
+        var d = res.body || {};
+        if (d.error) {
+          delBtn.disabled = false;
+          delBtn.textContent = d.error;
+          setTimeout(function () {
+            if (res.status === 401) {
+              // session died: known-oz keeps the button as a route
+              // to /add/ to log in; anyone else loses it, as before.
+              delAuthed = false;
+              if (!delKnownOz) { delBtn.remove(); return; }
+            }
+            delBtn.textContent = 'delete';
+          }, 2000);
+          return;
+        }
+        delBtn.textContent = 'deleted';
+      }).catch(function () {
+        delBtn.disabled = false;
+        delBtn.textContent = 'delete';
+      });
+    });
     fetch(delService + '/api/queue', { credentials: 'include' })
       .then(function (r) {
-        if (!r.ok) { delBtn.remove(); return; }
-        delBtn.addEventListener('click', function () {
-          if (!window.confirm('delete "' + delTitle + '" from the library? the mp3 and cover are removed from the disk.')) return;
-          delBtn.disabled = true;
-          delBtn.textContent = 'deleting…';
-          fetch(delService + '/api/delete', {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: trackId }),
-          }).then(function (r2) {
-            return r2.json().then(function (d) { return { status: r2.status, body: d }; });
-          }).then(function (res) {
-            var d = res.body || {};
-            if (d.error) {
-              delBtn.disabled = false;
-              delBtn.textContent = d.error;
-              setTimeout(function () {
-                if (res.status === 401) { delBtn.remove(); return; }
-                delBtn.textContent = 'delete';
-              }, 2000);
-              return;
-            }
-            delBtn.textContent = 'deleted';
-          }).catch(function () {
-            delBtn.disabled = false;
-            delBtn.textContent = 'delete';
-          });
-        });
+        if (r.ok) { delAuthed = true; delBtn.hidden = false; }
+        else if (!delKnownOz) delBtn.remove();
       })
-      .catch(function () { delBtn.remove(); });
+      .catch(function () { if (!delKnownOz) delBtn.remove(); });
   }
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) postListen(true);

@@ -77,11 +77,19 @@
   // session cookie — the same session the /add page itself uses, and
   // the same probe it uses: GET /api/queue with credentials; 200 means
   // this browser holds a live session, anything else means it doesn't.
-  // one probe at load, no retry loop. the delete entry is offered only
-  // when authed, and only for downloaded tracks (data-added) — seed
-  // tracks are never in the service library, so the service would 404
-  // them anyway. when the session dies mid-visit (401 on delete) the
-  // flag flips off, so the entry stops being offered.
+  // one probe at load, no retry loop (afterSwap re-probes on in-app
+  // navigation, so logging in at /add and coming back flips the flag
+  // without a reload). the delete entry is offered only for
+  // downloaded tracks (data-added) — seed tracks are never in the
+  // service library, so the service would 404 them anyway — and only
+  // to a browser that is oz in some way: a live /add session, or a
+  // known-oz browser (player:knownOz / player:ozToken, see identity
+  // below) whose /add session has died. that second case used to
+  // silently drop the entry, which read as "delete is gone"; now the
+  // entry stays and tapping it routes to /add/ to log in. a visitor
+  // with none of those signals never sees the entry at all. when the
+  // session dies mid-visit (401 on delete) the flag flips off, so
+  // the entry switches to the log-in route instead of deleting.
   var ADD_SERVICE = (window.__addService || '').replace(/\/+$/, '');
   var addAuthed = false;
   function checkAddAuth() {
@@ -91,6 +99,13 @@
       .catch(function () { addAuthed = false; });
   }
   checkAddAuth();
+  // may this browser see the delete entry at all? knownOz()/ozToken()
+  // are defined with the identity code below; both are function
+  // declarations and the keys they read are set before any menu can
+  // open, so calling them from here is safe.
+  function deleteOffered() {
+    return !!ADD_SERVICE && (addAuthed || knownOz() || !!ozToken());
+  }
 
   // ---- settings (localstorage, per device — a ui preference, not data) --
   // read-only here: the controls live on /settings/ (assets/settings.js).
@@ -1917,11 +1932,18 @@
     if (settings.tap === 'add') {
       items.splice(1, 0, ['replace queue with this view', function () { closeCtx(); playFromList(id); }]);
     }
-    // delete is offered only for downloaded tracks and only while this
-    // browser holds a live /add passcode session — visitors never see
-    // the entry at all, not even a disabled one.
-    if (t.added && addAuthed) {
-      items.push(['delete from library', function () { closeCtx(); deleteLibraryTrack(id); }]);
+    // delete is offered only for downloaded tracks, and only to an
+    // oz browser (deleteOffered): with a live /add session it deletes
+    // in place; known-oz with a dead session it routes to /add/ to
+    // log in first, toast saying why. visitors never see the entry
+    // at all, not even a disabled one.
+    if (t.added && deleteOffered()) {
+      items.push(['delete from library', function () {
+        closeCtx();
+        if (addAuthed) { deleteLibraryTrack(id); return; }
+        showToast('log in at /add to delete downloaded tracks');
+        spaNavigate('/add/', true);
+      }]);
     }
     items.forEach(function (it) {
       var b = document.createElement('button');
@@ -1973,7 +1995,8 @@
       var d = res.body || {};
       if (d.error) {
         // the service error, verbatim. a 401 also means the session is
-        // gone, so the entry stops being offered until a fresh login.
+        // gone, so the entry switches to routing to /add/ to log in
+        // (deleteOffered still holds for a known-oz browser).
         if (res.status === 401) addAuthed = false;
         showToast(d.error);
         return;
@@ -2884,6 +2907,10 @@
     return /^\/(?:files\/|artists\/|albums\/|artist\/[^/]+\/|album\/[^/]+\/|playlists\/|settings\/|recaps\/|add\/|now\/|now\/[^/]+\/)?$/.test(path);
   }
   function afterSwap() {
+    // the /add session may have changed on the page just left (a login
+    // at /add, most of all) — re-probe so the delete entry deletes in
+    // place again instead of routing back to /add/ until a reload.
+    checkAddAuth();
     exitSelect();
     closeCtx();
     closeChooser();
