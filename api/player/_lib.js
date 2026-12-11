@@ -21,11 +21,13 @@
 //   player:now:<sid> — json now-playing state for one fingerprint
 //     session. now-playing values are { track_id, title, artist,
 //     source, is_playing, started_at, position, duration, last_seen }.
-//   player:cmd:oz — one pending remote-control command for oz's
-//     playing session (see api/player/command.js): { id, cmd, args,
-//     created_at }. a new command replaces the pending one; the
-//     playing session takes it once (GET deletes it) and a command
-//     older than ~60s is stale and never delivered.
+//   player:cmd:oz — ordered queue of pending remote-control
+//     commands for oz's playing session (see api/player/_command.js):
+//     JSON array of { id, cmd, args, created_at }, cap 20. senders
+//     append (/remote/ with oz token, MCP endpoint with scoped
+//     PLAYER_COMMAND_KEY); the playing session takes the whole
+//     queue once (GET deletes it, oz token only) and commands older
+//     than ~60s are stale and never delivered.
 // identity (Dec 9, 2026): every browser carries a fingerprint `sid`
 // (random uuid, minted client-side, localstorage player:session) and
 // sends it with every play/listen/heartbeat event; a device logged in

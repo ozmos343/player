@@ -1,29 +1,50 @@
-// /api/player/command — the remote-control channel for /remote/.
+// /api/player/command — the remote-control channel.
 // consolidated dec 11, 2026: underscore module dispatched by router.js;
 // the public url is unchanged (vercel.json rewrite).
 // postMessage can't reach across devices, so the server is the
-// middleman: the remote page POSTs a command, the playing session
-// polls for it (GET) and obeys. oz-only both ways — a valid oz token
-// (localstorage player:ozToken, minted by /api/player/auth) is
-// required to send AND to receive; visitor sessions never see it.
+// middleman: a sender POSTs a command, oz's playing session polls
+// for it (GET) and obeys. senders: the /remote/ page (oz token) and
+// the player MCP endpoint (scoped command key, dec 11, 2026 — oz
+// asked to drive his logged-in session from MCP: "change a song to
+// a specific one"). receiving is oz-token-only, always: a valid oz
+// token (localstorage player:ozToken, minted by /api/player/auth)
+// is required to GET; visitor sessions never see commands, and the
+// command key can never receive.
 //
-// POST — body { token, cmd, ...args }. validates the token against
-//   KV player:sessions:<token> (same lookup /api/player/now uses),
-//   401 without one. stores ONE pending command under player:cmd:oz
-//   { id, cmd, args, created_at }; a new command replaces the
-//   pending one. unknown commands and bad args are 400 (fail fast
-//   for the remote page — the shell also ignores unknown commands
-//   defensively, never throws).
+// POST — body { cmd, ...args } plus ONE of two credentials:
+//   - { token } — oz session token, validated against KV
+//     player:sessions:<token> (the /remote/ page path), or
+//   - the scoped machine credential: `Authorization: Bearer <key>`
+//     header or { command_key } body field, matched timing-safe
+//     against env PLAYER_COMMAND_KEY. least-privilege: the MCP
+//     server can send commands without holding oz's session token.
+//     if the env var is unset/empty, key auth is disabled entirely
+//     (no empty-string match). POST only — never accepted on GET.
+//   auth is checked before command validation: bad auth is 401
+//   even for an unknown command. unknown commands / bad args: 400.
+//   commands append to a small ordered queue under KV
+//   player:cmd:oz (JSON array of { id, cmd, args, created_at },
+//   cap 20, oldest dropped) so play-then-queue doesn't lose the
+//   first command. response { ok, id, queued }.
 //   commands: play, pause, toggle, stop, next, prev,
 //     seek ({seconds} relative or {position} absolute),
 //     volume ({level} 0-1), mute ({muted} or toggle),
-//     shuffle ({on} or toggle), repeat ({mode} or cycle).
-// GET — ?oztoken=<token>. 401 without a valid token. returns the
-//   pending command ONCE, then clears it ({ ok, cmd } — cmd null
-//   when nothing is pending). a command older than ~60s is stale
-//   and is never delivered (cleared on read). the take is a
-//   GET+DEL pipeline in one round trip, so two polls can't both
-//   deliver the same command.
+//     shuffle ({on} or toggle), repeat ({mode} or cycle),
+//     play-track ({track_id, title?} — play that track now),
+//     queue ({track_id, title?, next?} — append to queue, or
+//       play-next when next is true).
+//   track_id: non-empty string, ≤128 chars. the server doesn't
+//   know the library; the client validates existence and ignores
+//   unknown ids with a toast. title is display-only (toast text).
+// GET — ?oztoken=<token>. 401 without a valid oz token (command
+//   key is NOT accepted here). returns every non-stale pending
+//   command in order and clears the queue ({ ok, cmds: [...],
+//   cmd: <first or null, for pre-queue clients> }). a command
+//   older than ~60s is stale and is never delivered (dropped on
+//   read and on append). the take is a GET+DEL pipeline in one
+//   round trip, so two polls can't both deliver the same command.
+//   the playing session polls every ~5s, so delivery latency is
+//   up to ~5s (longer if the tab is backgrounded/throttled).
 
 const crypto = require('crypto');
 const lib = require('./_lib');
@@ -40,7 +61,13 @@ const COMMANDS = {
   mute: ['muted'],
   shuffle: ['on'],
   repeat: ['mode'],
+  'play-track': ['track_id', 'title'],
+  queue: ['track_id', 'title', 'next'],
 };
+
+const QUEUE_CAP = 20;
+const TRACK_ID_MAX = 128;
+const TITLE_MAX = 200;
 
 function validArgs(cmd, args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) return {};
@@ -67,8 +94,64 @@ function validArgs(cmd, args) {
       if (args.mode !== 'off' && args.mode !== 'all' && args.mode !== 'one') return null;
       out.mode = args.mode;
     }
+  } else if (cmd === 'play-track' || cmd === 'queue') {
+    if (typeof args.track_id !== 'string'
+        || args.track_id.length < 1
+        || args.track_id.length > TRACK_ID_MAX) return null;
+    out.track_id = args.track_id;
+    if (args.title !== undefined) {
+      if (typeof args.title !== 'string') return null;
+      out.title = args.title.slice(0, TITLE_MAX);
+    }
+    if (cmd === 'queue' && args.next !== undefined) {
+      if (typeof args.next !== 'boolean') return null;
+      out.next = args.next;
+    }
   }
   return out;
+}
+
+// scoped machine credential (POST only). env unset/empty disables
+// it entirely — an absent key must never match an absent env.
+function validCommandKey(req, body) {
+  const expected = process.env.PLAYER_COMMAND_KEY || '';
+  if (!expected) return false;
+  let presented = '';
+  const auth = req.headers && (req.headers.authorization || req.headers.Authorization);
+  if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
+    presented = auth.slice('Bearer '.length);
+  } else if (body && typeof body.command_key === 'string') {
+    presented = body.command_key;
+  }
+  if (!presented) return false;
+  const a = Buffer.from(presented);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+// stored queue: JSON array of entries. tolerate the pre-queue
+// single-object shape (one pending command) during transition.
+function parseQueue(raw) {
+  if (!raw) return [];
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    return [];
+  }
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === 'object' && typeof parsed.cmd === 'string') {
+    return [parsed];
+  }
+  return [];
+}
+
+function freshEntries(entries, now) {
+  return entries.filter((entry) => entry
+    && typeof entry.cmd === 'string'
+    && entry.created_at
+    && (now - Date.parse(entry.created_at)) <= lib.CMD_MAX_AGE_MS);
 }
 
 async function handlePost(req, res) {
@@ -79,7 +162,12 @@ async function handlePost(req, res) {
     return lib.sendError(res, e.status || 400, 'invalid json');
   }
   if (!lib.kvConfigured()) return lib.sendError(res, 503, 'kv not configured');
-  if (!await lib.validateOzToken(body.token)) return lib.sendError(res, 401, 'oz login required');
+  // auth before validation: a bad credential learns nothing about
+  // the command set. key first (no KV round trip), token second.
+  if (!validCommandKey(req, body)
+      && !await lib.validateOzToken(body.token)) {
+    return lib.sendError(res, 401, 'oz login or command key required');
+  }
   const cmd = String(body.cmd || '');
   if (!Object.prototype.hasOwnProperty.call(COMMANDS, cmd)) {
     return lib.sendError(res, 400, 'unknown command');
@@ -93,8 +181,16 @@ async function handlePost(req, res) {
     created_at: new Date().toISOString(),
   };
   try {
-    await lib.kv('SET', lib.CMD_OZ_KEY, JSON.stringify(entry));
-    return lib.sendJson(res, 200, { ok: true, id: entry.id });
+    // append to the ordered queue (read-modify-write; senders are
+    // one remote page + one MCP endpoint, so a lost race between
+    // two simultaneous POSTs is acceptable — the cap and the 60s
+    // staleness bound the damage either way).
+    const existing = freshEntries(
+      parseQueue(await lib.kv('GET', lib.CMD_OZ_KEY)), Date.now());
+    existing.push(entry);
+    const queue = existing.slice(-QUEUE_CAP);
+    await lib.kv('SET', lib.CMD_OZ_KEY, JSON.stringify(queue));
+    return lib.sendJson(res, 200, { ok: true, id: entry.id, queued: queue.length });
   } catch (e) {
     return lib.sendError(res, e.status || 502, 'kv unavailable');
   }
@@ -102,39 +198,46 @@ async function handlePost(req, res) {
 
 async function handleGet(req, res) {
   if (!lib.kvConfigured()) return lib.sendError(res, 503, 'kv not configured');
+  // receiving is oz-token-only. the command key is deliberately
+  // not consulted here — it can send, never receive.
   if (!await lib.validateOzToken(req.query.oztoken)) return lib.sendError(res, 401, 'oz login required');
   let raw;
   try {
     // take-once: read + delete in one pipeline so a second poll
-    // can't deliver the same command.
+    // can't deliver the same commands.
     const results = await lib.kvPipeline([['GET', lib.CMD_OZ_KEY], ['DEL', lib.CMD_OZ_KEY]]);
     raw = results[0];
   } catch (e) {
     return lib.sendError(res, e.status || 502, 'kv unavailable');
   }
-  if (!raw) return lib.sendJson(res, 200, { ok: true, cmd: null });
-  let entry;
-  try {
-    entry = JSON.parse(raw);
-  } catch (e) {
-    return lib.sendJson(res, 200, { ok: true, cmd: null });
-  }
   // stale: older than ~60s means the playing session is gone or
   // never polled — never deliver a dead command (a pause from ten
   // minutes ago must not land on the next track).
-  if (!entry || typeof entry.cmd !== 'string' || !entry.created_at
-      || (Date.now() - Date.parse(entry.created_at)) > lib.CMD_MAX_AGE_MS) {
-    return lib.sendJson(res, 200, { ok: true, cmd: null });
-  }
+  const cmds = freshEntries(parseQueue(raw), Date.now()).map((entry) => ({
+    id: entry.id, cmd: entry.cmd, args: entry.args || {}, created_at: entry.created_at,
+  }));
   return lib.sendJson(res, 200, {
     ok: true,
-    cmd: { id: entry.id, cmd: entry.cmd, args: entry.args || {}, created_at: entry.created_at },
+    cmds,
+    // pre-queue clients read { cmd }; keep the alias during the
+    // transition so a cached shell still obeys the first command.
+    cmd: cmds.length ? cmds[0] : null,
   });
 }
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   if (req.method === 'POST') return handlePost(req, res);
   if (req.method === 'GET') return handleGet(req, res);
   res.setHeader('Allow', 'GET, POST');
   return lib.sendError(res, 405, 'method not allowed');
 };
+
+// exported for tests/command.test.js (router only calls the handler)
+handler.COMMANDS = COMMANDS;
+handler.QUEUE_CAP = QUEUE_CAP;
+handler.validArgs = validArgs;
+handler.validCommandKey = validCommandKey;
+handler.parseQueue = parseQueue;
+handler.freshEntries = freshEntries;
+
+module.exports = handler;
