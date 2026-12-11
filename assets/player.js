@@ -9,12 +9,14 @@
 // a play counts once 30 seconds of actual listening have accumulated
 // (or the whole track, for tracks under 30 seconds) — seeking past 30
 // seconds does not count; only seconds really played do. logged once per
-// page load to /api/player/play.
+// page load, via the event outbox (assets/event-outbox.js) to
+// /api/player/events.
 // listened time is counted separately: raw seconds actually played —
 // pause-aware, driven by timeupdate/currenttime, and seeking back and
 // replaying a section counts again. the accumulated seconds are sent as
-// deltas to /api/player/listen on pause, on ended, and on pagehide (via
-// sendbeacon so the last chunk survives tab close). the play event carries
+// deltas into the outbox on pause, on ended, and on pagehide; the
+// outbox syncs them (offline listens queue instead of vanishing).
+// the play event carries
 // listened_seconds as it always has.
 (function () {
   var audio = document.getElementById('player');
@@ -94,20 +96,14 @@
     var delta = Math.round(listened) - reported;
     if (delta < 1 || !trackId) return;
     reported += delta;
-    var payload = { track_id: trackId, listened_seconds: delta };
-    if (viaShare) payload.via = 'share';
-    var idf = identityFields();
-    payload.sid = idf.sid;
-    if (idf.oztoken) payload.oztoken = idf.oztoken;
-    var body = JSON.stringify(payload);
-    if (beacon && navigator.sendBeacon) {
-      navigator.sendBeacon('/api/player/listen', new Blob([body], { type: 'application/json' }));
-    } else {
-      fetch('/api/player/listen', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: body,
-      }).catch(function () {});
+    // event-sourced (dec 11, 2026): outbox first, sync to
+    // /api/player/events (assets/event-outbox.js). beacon flag is
+    // legacy — the outbox flushes on pagehide itself.
+    if (window.PlayerEvents) {
+      window.PlayerEvents.record({
+        type: 'listen', track_id: trackId, listened_seconds: delta,
+        via: viaShare ? 'share' : undefined,
+      });
     }
   }
   // seconds of real listening needed for a play: 30, or the whole track
@@ -126,16 +122,12 @@
     // play event never double-counts time the server already has.
     var delta = Math.round(listened) - reported;
     reported = Math.round(listened);
-    var payload = { track_id: trackId, listened_seconds: delta };
-    if (viaShare) payload.via = 'share';
-    var idf = identityFields();
-    payload.sid = idf.sid;
-    if (idf.oztoken) payload.oztoken = idf.oztoken;
-    fetch('/api/player/play', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }).catch(function () {});
+    if (window.PlayerEvents) {
+      window.PlayerEvents.record({
+        type: 'play', track_id: trackId, listened_seconds: delta,
+        via: viaShare ? 'share' : undefined,
+      });
+    }
   }
 
   audio.addEventListener('loadedmetadata', function () {

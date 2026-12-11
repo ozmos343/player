@@ -1446,6 +1446,7 @@ def player_chrome():
 <script>window.DIRECTION04_QUIET_SEL = ".topbar, #oz-prompt, #nowbar, ul.tracks, details.group, .artist-row, #fs, #qsheet, .drawer, #appearance, #selbar, .queue";</script>
 <script defer src="/assets/glyph-field.js" data-quiet-sel=".topbar, #oz-prompt, #nowbar, ul.tracks, details.group, .artist-row, #fs, #qsheet, .drawer, #appearance, #selbar, .queue"></script>
 <script defer src="/assets/living-background.js"></script>
+<script defer src="/assets/event-outbox.js"></script>
 <script defer src="/assets/index-player.js"></script>
 <script defer src="/assets/add.js"></script>
 <script defer src="/assets/settings.js"></script>
@@ -1959,6 +1960,7 @@ for t in tracks:
 <span>{next_link}</span>
 </div>
 <script>window.__addService = {json.dumps(ADD_SERVICE_URL)};</script>
+<script src="/assets/event-outbox.js"></script>
 <script src="/assets/player.js"></script>
 </body>
 </html>
