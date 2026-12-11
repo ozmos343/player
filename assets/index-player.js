@@ -1072,6 +1072,14 @@
     if (vizRaf !== null) { cancelAnimationFrame(vizRaf); vizRaf = null; }
   }
   function setViz(on) {
+    // offline shell (stage 2): the 343 embed is cross-origin and
+    // never cached, so offline with the embed never loaded, turning
+    // viz on would unhide a blank iframe over the art. keep the art,
+    // say why, change no state.
+    if (on && !vizLoaded && navigator.onLine === false) {
+      showToast('visualizer needs a connection');
+      return;
+    }
     vizOn = !!on;
     if (fsEl) fsEl.classList.toggle('viz-on', vizOn);
     if (fsVizBtn) fsVizBtn.setAttribute('aria-pressed', vizOn ? 'true' : 'false');
