@@ -116,13 +116,34 @@ hand-edit them.
 
 ## deploy
 
-real vercel cli from a clean temp dir (index.html + data.json + assets/ +
+real vercel cli from a clean temp dir (index.html + data.json + sw.js +
+offline.html + assets/ +
 api/ + track/ + listen/ + recaps/ + artist/ + artists/ + settings/ + files/ +
 manifest.json + apple-touch-icon.png + add/ + albums/ + album/ +
 playlists/ + playlist/ + now/ + remote/ + vercel.json + .vercel/),
 always with --archive=tgz (the plain multi-file upload hit vercel's
 free-tier api-upload-free rate limit in Dec 2026). vercel.json holds the
-/playlist/<id>/ and /now/<sid>/ rewrites — without it the share urls 404.
+/playlist/<id>/ and /now/<sid>/ rewrites — without it the share urls 404 —
+plus the /sw.js no-store header. sw.js + offline.html are build products
+(build.py SW_TEMPLATE); a deploy copy without them silently drops the
+offline shell, so the cron copy set in tunes-add-rebuild.sh carries them.
+
+## offline (stages 1-2 live, stage 3 spec)
+
+spec: docs/offline-pwa-local-files-DESIGN.md. stage 1 (Dec 11, 2026):
+event-sourced listen tracking — IndexedDB outbox (assets/event-outbox.js)
+syncing batches to POST /api/player/events, deduped by event id, so
+offline listens submit on reconnect and attribute to the day they
+happened. stage 2 (Dec 11, 2026): service worker app shell — /sw.js
+precaches the shell code (cache-first, versioned by a hash of the code,
+so library-only cron rebuilds don't churn it), navigations are
+network-first with last-visited fallback + /offline.html for unvisited
+routes, data.json is stale-while-revalidate, cover art and fonts
+cache-first capped, theme selector stale-while-revalidate. /api/*,
+audio streams, and the 343 iframe are never intercepted. stage 3
+(per-track downloads + local files) is still spec — audio is not cached
+yet, so offline playback of uncached tracks doesn't work; browsing and
+listen tracking do.
 
 ```
 ~/workspace/vercel-cli/node_modules/.bin/vercel deploy --prod --yes --scope ozmos --archive=tgz
