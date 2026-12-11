@@ -1123,20 +1123,20 @@
     // do here — the viz just stays dark and the art is one toggle away.
   });
 
-  // ---- remote control (/remote/ page -> this session) ---------------
+  // ---- remote control (/remote/ page + MCP endpoint -> this session) --
   // postMessage can't reach across devices, so the server is the
-  // middleman: /remote/ POSTs a command to /api/player/command, this
-  // session polls for it and obeys. same command set as the laplaya
-  // postMessage channel (which lives on its own branch, not merged
-  // yet — this dispatcher is standalone against the internal
-  // functions, it does not depend on laplaya). oz-only: the poll
-  // runs only while this device holds an oz token (localstorage
-  // player:ozToken); a visitor session never polls, so it can never
-  // receive a command. the token rides in the query string over
-  // https, same as ?session= on the now endpoint.
-  // a command older than ~60s is stale and the server never delivers
-  // it; a delivered command is taken once (GET deletes it), so a
-  // tap can't land twice. unknown commands are ignored, never throw.
+  // middleman: a sender POSTs commands to /api/player/command
+  // (/remote/ with the oz token; the player MCP endpoint with a
+  // scoped command key that can send but never receive), this
+  // session polls for them (GET, oz token only) and obeys in order.
+  // oz-only: the poll runs only while this device holds an oz token
+  // (localstorage player:ozToken); a visitor session never polls, so
+  // it can never receive a command. the token rides in the query
+  // string over https, same as ?session= on the now endpoint.
+  // commands older than ~60s are stale and the server never
+  // delivers them; a delivered batch is taken once (GET deletes
+  // it), so a command can't land twice. unknown commands and
+  // unknown track ids are ignored with a toast, never throw.
   var REMOTE_POLL_MS = 5000;
   var remoteTimer = null;
   function seekTo(pos) {
@@ -1156,6 +1156,33 @@
     if (mode !== 'off' && mode !== 'all' && mode !== 'one') return;
     repeatMode = mode;
     renderFS();
+  }
+  // play-track / queue (MCP endpoint, dec 11, 2026): the registry
+  // only holds the current page's rows until ensureFullRegistry
+  // runs, so resolve the id against the full library first.
+  // play-track uses playFromList — the tap-replace path: queue is
+  // the track's view remainder when its row is on this page, just
+  // the track itself when it isn't. queue appends (addToQueue) or
+  // inserts after current (playNextItem) — the context menu's own
+  // functions, including their nothing-playing behavior.
+  function remoteTrack(cmd, args) {
+    var id = args.track_id;
+    if (typeof id !== 'string' || !id) return null;
+    return ensureFullRegistry().then(function () {
+      var t = tracks[id];
+      if (!t) { showToast('remote: unknown track'); return; }
+      var title = (typeof args.title === 'string' && args.title) || t.title || id;
+      if (cmd === 'play-track') {
+        playFromList(id);
+        showToast('remote: ' + title);
+      } else if (args.next) {
+        playNextItem(id);
+        showToast('remote: up next "' + title + '"');
+      } else {
+        addToQueue(id);
+        showToast('remote: queued "' + title + '"');
+      }
+    }).catch(function () { /* registry fetch failed: ignore */ });
   }
   function runRemoteCommand(cmd, args) {
     args = args || {};
@@ -1191,8 +1218,12 @@
         if (typeof args.mode === 'string') setRepeat(args.mode);
         else cycleRepeat();
       }
+      else if (cmd === 'play-track' || cmd === 'queue') {
+        return remoteTrack(cmd, args);
+      }
       // unknown command: ignored, never throws.
     } catch (e) { /* a bad remote command must never break playback */ }
+    return null;
   }
   function pollRemoteCommands() {
     var tok = ozToken();
@@ -1200,9 +1231,22 @@
     fetch('/api/player/command?oztoken=' + encodeURIComponent(tok))
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (d && d.ok && d.cmd && typeof d.cmd.cmd === 'string') {
-          runRemoteCommand(d.cmd.cmd, d.cmd.args || {});
-        }
+        if (!d || !d.ok) return;
+        // current shape { cmds: [...] }; tolerate the pre-queue
+        // { cmd: {...} | null } shape during transition.
+        var cmds = Array.isArray(d.cmds) ? d.cmds
+          : (d.cmd && typeof d.cmd.cmd === 'string' ? [d.cmd] : []);
+        // execute in order: play-track/queue resolve async (full
+        // registry), so chain — a pause sent after a play-track
+        // must land after it, not before it starts.
+        var chain = Promise.resolve();
+        cmds.forEach(function (c) {
+          if (!c || typeof c.cmd !== 'string') return;
+          chain = chain.then(function () {
+            return runRemoteCommand(c.cmd, c.args || {});
+          });
+        });
+        return chain;
       })
       .catch(function () { /* offline: next poll retries */ });
   }
