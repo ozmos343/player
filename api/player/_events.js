@@ -154,10 +154,11 @@ module.exports = async (req, res) => {
         return JSON.stringify(event);
       });
       try {
-        // LPUSH newest-first list: push in reverse so the batch's
-        // last event ends up at the head, preserving arrival order
-        // relative to each other as the old one-by-one posts did.
-        await lib.kv('LPUSH', lib.PLAYS_KEY, ...entries.reverse());
+        // LPUSH with multiple values puts the last value at the
+        // head: batch [first, second, third] lands newest-first
+        // as third, second, first — same relative order the old
+        // one-by-one posts produced.
+        await lib.kv('LPUSH', lib.PLAYS_KEY, ...entries);
       } catch (e) {
         // roll back dedupe marks so the client can retry the batch.
         try {
