@@ -603,10 +603,12 @@ CSS = """:root{--bg:#050505;--pane:#0b0b0a;--pane2:#0e0e0c;--row:#111010;--line:
    entire site (oz, Dec 10) — every project starts on gohu unless a
    theme's preferred font takes over on theme pick. :root[data-theme]
    rules in assets/themes.css override the colors per theme and per
-   palette; :root[data-font] rules in assets/fonts.css swap --mono. the
-   reskin layer lives in assets/themes-language.css (linked after
-   themes.css): hub/bbs/terminal restate the chrome there, playa is
-   this base. (the old .fs-art border line this comment used to
+   palette; :root[data-font] rules in assets/fonts.css swap --mono.
+   playa's rule is vendored from the central themes repo
+   (ozmos343/themes) as assets/themes-playa.css, linked after
+   themes.css. the reskin layer lives in assets/themes-language.css
+   (linked after both): hub/bbs/terminal restate the chrome there,
+   playa is this base. (the old .fs-art border line this comment used to
    protect is gone — the art-border branch removed it.) */
 *{box-sizing:border-box}
 /* bottom padding must clear the fixed now-playing bar, which runs to
@@ -1114,6 +1116,7 @@ def head(title, desc, url, og_img):
 <link rel="stylesheet" href="/assets/style.css" />
 <link rel="stylesheet" href="/assets/fonts.css" />
 <link rel="stylesheet" href="/assets/themes.css" />
+<link rel="stylesheet" href="/assets/themes-playa.css" />
 <link rel="stylesheet" href="/assets/themes-language.css" />
 <link rel="stylesheet" href="/assets/living-background.css" />
 {APPLY_SCRIPT}

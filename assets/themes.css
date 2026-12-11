@@ -2,8 +2,9 @@
    model: theme = reskin (visual language, see
    assets/themes-language.css); palette = color scheme inside
    a theme. terminal keeps 34 palettes, bbs has 5 (navy /
-   amber / green / white / c64); hub and playa are
-   single-palette, one bare rule each. the bare
+   amber / green / white / c64); hub is single-palette,
+   one bare rule. playa lives in ozmos343/themes and is
+   vendored as assets/themes-playa.css. the bare
    :root[data-theme="terminal"] / [data-theme="bbs"] rules
    hold each theme's default palette, so a missing palette
    still looks like its theme.
@@ -20,33 +21,9 @@
    12% toward green). --on-green/--on-cyan/--on-pink (text
    on the green/cyan/pink buttons) are computed per palette
    so they stay readable on light and dark grounds.
-   playa + hub + bbs-navy are hand-set (see comments). the
-   base :root in style.css holds the hub defaults; the hub
-   rule here restates them, so every theme is listed in one
-   place. regenerate, don't hand-edit. */
-
-/* playa: la.playa's current look, kept exactly: true black, pale mint text, phosphor green + teal cyan + hot pink. the default before themes existed. */
-:root[data-theme="playa"] {
-  --bg: #050505;
-  --pane: #0a0a0a;
-  --pane2: #111111;
-  --row: #111111;
-  --line: #222222;
-  --line-strong: #333333;
-  --dim: #555555;
-  --text: #d8ffe9;
-  --muted: #9aa79f;
-  --green: #00ff66;
-  --amber: #ffb000;
-  --pink: #ff00c8;
-  --cyan: #00e5d0;
-  --red: #ff5d8f;
-  --tint: #131a13;
-  --tint2: #0d2b18;
-  --on-green: #050505;
-  --on-cyan: #050505;
-  --on-pink: #050505;
-}
+   hub + bbs-navy are hand-set (see comments). the base
+   :root in style.css holds the hub defaults; the hub rule
+   here restates them. regenerate, don't hand-edit. */
 
 /* hub: the hub's own palette, read from projects-hub/assets/site.css: warm off-white ink, gold amber, hot magenta, teal cyan on true black. the global default. */
 :root[data-theme="hub"] {
