@@ -1,6 +1,16 @@
 # la.playa offline / PWA / local files — design spec
 
-status: spec only, Dec 9, 2026. nothing here is built yet.
+status: stage 1 built Dec 11, 2026 (event-sourced listen tracking);
+stages 2-3 still spec. oz's sequence (Dec 11, 2026): (1) tracking
+outbox + batch ingest, (2) service worker shell, (3) downloads +
+local files. stage 1 supersedes this spec's listen-counting
+assumptions (§5): events are event-sourced, not delta posts with a
+queue — client writes every play/listen event to an IndexedDB
+outbox (assets/event-outbox.js, cap 5000), syncs batches to
+POST /api/player/events, server dedupes by event_id (90-day marks)
+and stores ts = client_ts so offline listens attribute to the day
+they happened. /api/player/play + /listen remain live for legacy
+clients; the player no longer posts to them.
 
 ## 0. what this is, and what it is not
 

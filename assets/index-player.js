@@ -495,20 +495,15 @@
     var delta = Math.round(listened) - reported;
     if (delta < 1 || !currentId) return;
     reported += delta;
-    var payload = { track_id: currentId, listened_seconds: delta };
-    if (viaShare) payload.via = 'share';
-    var idf = identityFields();
-    payload.sid = idf.sid;
-    if (idf.oztoken) payload.oztoken = idf.oztoken;
-    var body = JSON.stringify(payload);
-    if (beacon && navigator.sendBeacon) {
-      navigator.sendBeacon('/api/player/listen', new Blob([body], { type: 'application/json' }));
-    } else {
-      fetch('/api/player/listen', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: body,
-      }).catch(function () {});
+    // event-sourced (dec 11, 2026): the delta goes to the outbox
+    // (assets/event-outbox.js) and syncs to /api/player/events;
+    // offline/flaky listens are queued, not lost. the beacon flag
+    // is legacy — the outbox flushes on pagehide itself.
+    if (window.PlayerEvents) {
+      window.PlayerEvents.record({
+        type: 'listen', track_id: currentId, listened_seconds: delta,
+        via: viaShare ? 'share' : undefined,
+      });
     }
   }
   function logPlay() {
@@ -518,16 +513,12 @@
     // play event never double-counts time the server already has.
     var delta = Math.round(listened) - reported;
     reported = Math.round(listened);
-    var payload = { track_id: currentId, listened_seconds: delta };
-    if (viaShare) payload.via = 'share';
-    var idf = identityFields();
-    payload.sid = idf.sid;
-    if (idf.oztoken) payload.oztoken = idf.oztoken;
-    fetch('/api/player/play', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }).catch(function () {});
+    if (window.PlayerEvents) {
+      window.PlayerEvents.record({
+        type: 'play', track_id: currentId, listened_seconds: delta,
+        via: viaShare ? 'share' : undefined,
+      });
+    }
   }
   function maybeLogPlay() {
     if (!logged && listened >= playThreshold()) logPlay();

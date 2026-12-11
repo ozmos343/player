@@ -21,6 +21,10 @@
 //   player:now:<sid> — json now-playing state for one fingerprint
 //     session. now-playing values are { track_id, title, artist,
 //     source, is_playing, started_at, position, duration, last_seen }.
+//   player:event-id:<id> — dedupe mark for one ingested event
+//     (batch ingest, _events.js), SET NX EX 90 days. events
+//     themselves land on player:plays with event_id + client_ts +
+//     received_at added; ts = client_ts for day attribution.
 //   player:cmd:oz — ordered queue of pending remote-control
 //     commands for oz's playing session (see api/player/_command.js):
 //     JSON array of { id, cmd, args, created_at }, cap 20. senders
@@ -46,6 +50,7 @@ const SESSIONS_PREFIX = 'player:sessions:';
 const NOW_OZ_KEY = 'player:now:oz';
 const NOW_PREFIX = 'player:now:';
 const CMD_OZ_KEY = 'player:cmd:oz';
+const EVENT_ID_PREFIX = 'player:event-id:'; // dedupe marks, SET NX EX 90d (see _events.js)
 const CMD_MAX_AGE_MS = 60 * 1000; // a pending command older than ~60s is stale, never delivered
 const OZ_TOKEN_TTL_SECONDS = 30 * 24 * 3600; // 30 days
 const NOW_STALE_MS = 90 * 1000; // no heartbeat for ~90s: not playing
@@ -133,7 +138,7 @@ async function readJson(req, maxBytes = MAX_BODY_BYTES) {
 module.exports = {
   MAX_BODY_BYTES, PLAYS_KEY, PLAYS_READ_CAP,
   SESSIONS_PREFIX, NOW_OZ_KEY, NOW_PREFIX,
-  CMD_OZ_KEY, CMD_MAX_AGE_MS,
+  CMD_OZ_KEY, CMD_MAX_AGE_MS, EVENT_ID_PREFIX,
   OZ_TOKEN_TTL_SECONDS, NOW_STALE_MS,
   isSid, validateOzToken,
   kv, kvPipeline, kvConfigured,
