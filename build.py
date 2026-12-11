@@ -1027,6 +1027,27 @@ ul.tracks li button.r-del:disabled{color:var(--dim);border-color:var(--line-stro
 #selbar button{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:8px 14px;min-height:44px}
 #selbar button:hover{border-color:var(--green);color:var(--green)}
 #selbar .sel-count{flex:1;color:var(--text)}
+/* offline downloads + local files (stage 3, Dec 11, 2026): saved
+   badge on rows, list meta/remove, drop zone. theme tokens only,
+   so hub/playa/bbs/terminal all reskin these for free. */
+.dl-badge{flex:none;color:var(--green);border:1px solid var(--green);padding:0 6px;font-size:12px;white-space:nowrap}
+.dl-meta{flex:none;color:var(--muted);font-size:12px;white-space:nowrap}
+.dl-remove{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:6px 12px;min-height:44px;flex:none}
+.dl-remove:hover{border-color:var(--green);color:var(--green)}
+ul.tracks li.dl-missing a.t{color:var(--muted)}
+ul.tracks li.dl-missing .dl-meta{color:var(--amber)}
+.offline-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0}
+.offline-actions button{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:8px 14px;min-height:44px}
+.offline-actions button:hover{border-color:var(--green);color:var(--green)}
+.offline-actions button.danger{color:var(--pink);border-color:var(--pink)}
+#local-drop{border:2px dashed var(--line-strong);padding:28px 16px;margin:16px 0;text-align:center;color:var(--muted)}
+#local-drop.dragging{border-color:var(--green);color:var(--green);background:var(--tint)}
+#local-drop label{color:var(--cyan);cursor:pointer;text-decoration:underline;min-height:44px;display:inline-flex;align-items:center}
+#local-input{max-width:100%;color:var(--text);font:inherit;margin-top:10px}
+#fs-download{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:6px 12px;min-height:44px}
+#fs-download:hover{border-color:var(--green);color:var(--green)}
+.group-download{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:8px 14px;min-height:44px;margin:12px 0}
+.group-download:hover{border-color:var(--green);color:var(--green)}
 body.selecting #nowbar{bottom:64px}
 /* while selecting, the 64px selection bar sits under the now-playing
    bar, so the padding has to clear both. */
@@ -1309,6 +1330,7 @@ def site_header(with_more=False, wordmark_h1=False):
             f'<a href="/">library</a><a href="/files/">files</a><a href="/artists/">artists</a>'
             f'<a href="/albums/">albums</a><a href="/#queue" id="nav-queue">queue</a>'
             f'<a href="/recaps/">recaps</a><a href="/add/">add</a><a href="/playlists/">playlists</a>'
+            f'<a href="/offline/">saved for offline</a><a href="/local/">local files</a>'
             f'<a href="/now/">now playing</a>'
             f'</nav><label for="nav-toggle" class="drawer-backdrop" aria-hidden="true"></label>'
             f'{wm}{more}</header>'
@@ -1355,6 +1377,21 @@ def settings_markup():
 <h2>custom keybinds</h2>
 <p class="sub">click a key to change it — press any key, esc cancels. + adds another key for the same thing. the list above shows the defaults; these are the keys in use right now. escape always closes things and can't be rebound.</p>
 <div id="keybind-list"></div>
+</section>
+<section id="storage">
+<h2>offline storage</h2>
+<p class="sub" id="set-storage-note">downloaded tracks and local files live on this device only.</p>
+<div class="set-row"><label for="set-storage-cap">storage cap:</label>
+<select id="set-storage-cap" aria-label="offline storage cap">
+<option value="1">1 gb</option>
+<option value="2" selected>2 gb</option>
+<option value="4">4 gb</option>
+<option value="8">8 gb</option>
+<option value="16">16 gb</option>
+</select>
+<a href="/offline/">saved for offline</a> &middot; <a href="/local/">local files</a>
+</div>
+<p class="sub">the cap is a guard against filling the device, not a promise the browser grants the space — it may evict under storage pressure, and the offline page shows what is actually there.</p>
 </section>
 <section id="appearance">
 <h2>font + theme</h2>
@@ -1415,7 +1452,7 @@ def player_chrome():
 <div class="fs-art" aria-hidden="true"><iframe id="fs-viz" title="visualizer" aria-hidden="true" tabindex="-1" hidden></iframe><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">la.playa</span><button id="fs-viz-fs-exit" type="button" aria-label="exit fullscreen visualizer" title="exit fullscreen (esc)">✕</button></div>
 <h2 id="fs-title">nothing playing</h2>
 <p class="sub" id="fs-artist"></p>
-<p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button> <button id="fs-copy" type="button">copy link</button></p>
+<p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button> <button id="fs-copy" type="button">copy link</button> <button id="fs-download" type="button">download for offline</button></p>
 <section id="fs-lyrics" hidden><h2>lyrics</h2><pre id="fs-lyrics-text"></pre></section>
 </div>
 <div class="fs-bottom">
@@ -1444,6 +1481,7 @@ def player_chrome():
 <button id="sel-play" type="button">play</button>
 <button id="sel-queue" type="button">add to queue</button>
 <button id="sel-playlist" type="button">add to playlist</button>
+<button id="sel-download" type="button">download for offline</button>
 <button id="sel-cancel" type="button">cancel</button>
 </div>
 <script>window.__addService = {json.dumps(ADD_SERVICE_URL)};</script>
@@ -1454,6 +1492,7 @@ def player_chrome():
 <script defer src="/assets/glyph-field.js" data-quiet-sel=".topbar, #oz-prompt, #nowbar, ul.tracks, details.group, .artist-row, #fs, #qsheet, .drawer, #appearance, #selbar, .queue"></script>
 <script defer src="/assets/living-background.js"></script>
 <script defer src="/assets/event-outbox.js"></script>
+<script defer src="/assets/offline.js"></script>
 <script defer src="/assets/index-player.js"></script>
 <script defer src="/assets/add.js"></script>
 <script defer src="/assets/settings.js"></script>
@@ -1896,6 +1935,84 @@ os.makedirs(os.path.join(SRC, "playlists"), exist_ok=True)
 with open(os.path.join(SRC, "playlists/index.html"), "w") as f:
     f.write(playlists_html)
 print("playlists: page")
+
+# ---- offline downloads + local files (stage 3, Dec 11, 2026) -------
+# two device-local collections, rendered by assets/offline.js from
+# IndexedDB + Cache Storage: /offline/ lists explicitly downloaded
+# library tracks (reconciled against the cache — evicted reads
+# "missing", never silently available), /local/ imports files from
+# the device (picker + drag/drop; bytes never leave it). both carry
+# the shared chrome so rows play inline through the same queue.
+# no-js: the explanation renders, the lists need js and say so.
+# section pages like playlists/ — never prune-touched. spa targets
+# (index-player.js isSpaPath + __spaOffline/__spaLocal hooks).
+offline_html = head("saved for offline — la.playa", "tracks downloaded to this device for offline listening.", SITE + "/offline/", OG) + f"""<body>
+{site_header(with_more=True)}
+{filter_input()}
+<div id="spa-content">
+<h1>saved for offline<span class="accent">_</span></h1>
+<p class="sub">tracks explicitly downloaded to this device — they play with no connection. nothing downloads itself; saving is always your tap (long-press a track, or select several).</p>
+<p class="sub" id="offline-meter">checking this device&hellip;</p>
+<p class="sub" id="offline-estimate"></p>
+<div class="offline-actions">
+<label for="offline-cap">storage cap</label>
+<select id="offline-cap" aria-label="offline storage cap">
+<option value="1">1 gb</option>
+<option value="2" selected>2 gb</option>
+<option value="4">4 gb</option>
+<option value="8">8 gb</option>
+<option value="16">16 gb</option>
+</select>
+<button id="offline-remove-all" type="button" class="danger">remove all downloads</button>
+<a href="/local/">local files</a>
+</div>
+<p class="sub">the browser may evict saved audio under storage pressure — this list is reconciled against what is actually on the device, and anything evicted reads "missing" instead of pretending. local files share the same storage pool and cap.</p>
+<p class="sub" id="offline-empty" hidden>nothing saved yet — long-press a track anywhere and pick "download for offline".</p>
+<main>
+<ul class="tracks" id="offline-list"></ul>
+</main>
+<noscript><p class="sub">the saved list lives on this device and needs javascript to read.</p></noscript>
+</div>
+{player_chrome()}
+</body>
+</html>
+"""
+os.makedirs(os.path.join(SRC, "offline"), exist_ok=True)
+with open(os.path.join(SRC, "offline/index.html"), "w") as f:
+    f.write(offline_html)
+print("offline: page")
+
+local_html = head("local files — la.playa", "audio files from this device, played in la.playa. nothing is uploaded.", SITE + "/local/", OG) + f"""<body>
+{site_header(with_more=True)}
+{filter_input()}
+<div id="spa-content">
+<h1>local files<span class="accent">_</span></h1>
+<p class="sub">files from this device, played here. nothing is uploaded — the bytes stay in this browser, and only listen counts (title/artist/seconds) ever leave, same as library tracks.</p>
+<p class="sub" id="local-meter">checking this device&hellip;</p>
+<div id="local-drop">
+<p>drop audio files here, or <label for="local-input">pick files</label></p>
+<input id="local-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.oga,.opus,.caf,.aiff,.aif,.amr,.wma,.webm,.mp4" multiple aria-label="add local audio files" />
+</div>
+<p class="sub" id="local-msg"></p>
+<div class="offline-actions">
+<button id="local-remove-all" type="button" class="danger">remove all local files</button>
+<a href="/offline/">saved for offline</a>
+</div>
+<p class="sub">local files share the offline storage pool and cap, and the same eviction risk — the browser may clear them under storage pressure. importing the same file again replaces it instead of duplicating.</p>
+<p class="sub" id="local-empty" hidden>no local files yet — drop some above.</p>
+<main>
+<ul class="tracks" id="local-list"></ul>
+</main>
+<noscript><p class="sub">local files live on this device and need javascript to read and play.</p></noscript>
+</div>
+{player_chrome()}
+</body>
+</html>
+"""
+os.makedirs(os.path.join(SRC, "local"), exist_ok=True)
+with open(os.path.join(SRC, "local/index.html"), "w") as f:
+    f.write(local_html)
+print("local: page")
 
 # ---- shareable playlist page ---------------------------------------
 # /playlist/<id>/ is the link you send someone: the playlist itself

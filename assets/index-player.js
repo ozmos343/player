@@ -171,6 +171,9 @@
       // id): the compact /listen/<short>/ link. the client never
       // derives it — build.py bakes it into the row.
       shortId: a.getAttribute('data-short') || '',
+      // local file (stage 3): device-only, blob url, source 'local'.
+      // no playlist/share/copy surface — those are server things.
+      local: src === 'local',
       link: a,
     };
     if (!t.id || !t.audioUrl) return;
@@ -195,17 +198,19 @@
       existing.onSuno = t.onSuno;
       existing.added = t.added;
       existing.shortId = t.shortId;
-      addPlusButton(a, t.id);
+      existing.local = t.local;
+      if (!t.local) addPlusButton(a, t.id);
       return;
     }
     tracks[t.id] = t;
     order.push(t.id);
-    addPlusButton(a, t.id);
+    if (!t.local) addPlusButton(a, t.id);
   }
   document.querySelectorAll('a.t').forEach(registerRow);
   window.__playerRegisterRows = function (container) {
     if (!container || !container.querySelectorAll) return;
     container.querySelectorAll('a.t').forEach(registerRow);
+    if (window.PlayerOffline) window.PlayerOffline.decorateRows(container);
   };
 
   // ---- elements ------------------------------------------------------
@@ -230,6 +235,7 @@
   var selPlay = document.getElementById('sel-play');
   var selQueue = document.getElementById('sel-queue');
   var selPlaylist = document.getElementById('sel-playlist');
+  var selDownload = document.getElementById('sel-download');
   var selCancel = document.getElementById('sel-cancel');
   var fsEl = document.getElementById('fs');
   var fsClose = document.getElementById('fs-close');
@@ -248,6 +254,7 @@
   var fsShuffle = document.getElementById('fs-shuffle');
   var fsRepeat = document.getElementById('fs-repeat');
   var fsShare = document.getElementById('fs-share');
+  var fsDownload = document.getElementById('fs-download');
   var fsCopy = document.getElementById('fs-copy');
   var fsLyrics = document.getElementById('fs-lyrics');
   var fsLyricsText = document.getElementById('fs-lyrics-text');
@@ -368,6 +375,7 @@
     if (audio.paused) audio.play().catch(function () {});
     else audio.pause();
   }
+  window.__playerToast = function (msg) { showToast(msg); };
   function showToast(msg) {
     if (!toastEl) return;
     toastEl.textContent = msg;
@@ -500,9 +508,12 @@
     // offline/flaky listens are queued, not lost. the beacon flag
     // is legacy — the outbox flushes on pagehide itself.
     if (window.PlayerEvents) {
+      var lt = tracks[currentId];
       window.PlayerEvents.record({
         type: 'listen', track_id: currentId, listened_seconds: delta,
         via: viaShare ? 'share' : undefined,
+        title: lt && lt.local ? lt.title : undefined,
+        artist: lt && lt.local ? lt.artist : undefined,
       });
     }
   }
@@ -514,9 +525,12 @@
     var delta = Math.round(listened) - reported;
     reported = Math.round(listened);
     if (window.PlayerEvents) {
+      var pt = tracks[currentId];
       window.PlayerEvents.record({
         type: 'play', track_id: currentId, listened_seconds: delta,
         via: viaShare ? 'share' : undefined,
+        title: pt && pt.local ? pt.title : undefined,
+        artist: pt && pt.local ? pt.artist : undefined,
       });
     }
   }
@@ -568,7 +582,9 @@
       duration: Math.round(duration * 10) / 10,
       started_at: nowStartedAt,
       cover_url: (t && t.cover) ? t.cover : null,
-      listen_url: '/listen/' + currentId + '/',
+      title: t && t.local ? t.title : undefined,
+      artist: t && t.local ? t.artist : undefined,
+      listen_url: t && t.local ? '/local/' : '/listen/' + currentId + '/',
       // queue/shuffle/repeat ride along for the /remote/ page (the
       // state it renders): 1-based position, total, shuffle on/off,
       // repeat mode. additive — the /np reader ignores them.
@@ -676,9 +692,75 @@
       }
     }
   }
+  // ---- offline downloads (stage 3) --------------------------------
+  // actions call assets/offline.js; progress is a toast (real bytes
+  // for one track, n/total for a batch). large batches confirm
+  // first — an artist page can be hundreds of tracks.
+  function downloadTracks(ids) {
+    if (!window.PlayerOffline) {
+      showToast('offline downloads are not available in this browser');
+      return;
+    }
+    var list = ids.map(function (id) { return tracks[id]; })
+      .filter(function (t) { return t && !t.local; });
+    if (!list.length) { showToast('nothing to download'); return; }
+    var fresh = list.filter(function (t) {
+      return !window.PlayerOffline.isDownloaded(t.id);
+    });
+    if (!fresh.length) {
+      showToast(list.length === 1
+        ? 'already saved for offline'
+        : 'all ' + list.length + ' already saved for offline');
+      return;
+    }
+    if (fresh.length > 25 && !window.confirm(
+        'download ' + fresh.length + ' tracks for offline? ' +
+        'that is roughly ' + Math.round(fresh.length * 5.4) +
+        ' mb on this device.')) return;
+    showToast('downloading ' + fresh.length + ' track' +
+      (fresh.length === 1 ? '' : 's') + '…');
+    window.PlayerOffline.downloadMany(fresh, function (p) {
+      if (fresh.length === 1 && p.bytes) {
+        showToast('downloading "' + p.track.title + '" — ' +
+          Math.round(p.got / p.bytes * 100) + '%');
+      } else if (p.got === 0) {
+        showToast('downloading ' + (p.index + 1) + '/' + p.total +
+          ' — "' + p.track.title + '"');
+      }
+    }).then(function (res) {
+      showToast('saved ' + res.downloaded + ' track' +
+        (res.downloaded === 1 ? '' : 's') + ' for offline' +
+        (res.skipped ? ' (' + res.skipped + ' already saved)' : ''));
+    }).catch(function (err) {
+      showToast(err && err.message ? err.message : 'download failed');
+    });
+  }
+  function availableOffline(id) {
+    var t = tracks[id];
+    if (!t) return false;
+    if (t.local) return true;
+    return !!(window.PlayerOffline &&
+      window.PlayerOffline.isDownloaded(id));
+  }
+
   function loadTrack(id, autoplay) {
     var t = tracks[id];
     if (!t) return;
+    // offline: skip what is not on the device instead of stalling
+    // on a dead load (spec §3.3). advance through the queue to the
+    // next saved/local track; none left -> toast and stop.
+    if (!navigator.onLine && !availableOffline(id)) {
+      var nextPos = -1;
+      for (var qi = queuePos + 1; qi < queue.length; qi++) {
+        if (availableOffline(queue[qi])) { nextPos = qi; break; }
+      }
+      showToast('"' + t.title + '" is not available offline');
+      if (nextPos >= 0 && autoplay) {
+        queuePos = nextPos;
+        loadTrack(queue[queuePos], true);
+      }
+      return;
+    }
     finishTrack();
     stopNowHeartbeat();
     currentId = id;
@@ -1403,6 +1485,13 @@
       var repOne = fsRepeat.querySelector('.rep-one');
       if (repOne) repOne.hidden = repeatMode !== 'one';
     }
+    if (fsDownload) {
+      var saved = t && !t.local && window.PlayerOffline &&
+        window.PlayerOffline.isDownloaded(t.id);
+      fsDownload.hidden = !t || !!t.local;
+      fsDownload.textContent = saved
+        ? 'saved for offline — remove' : 'download for offline';
+    }
     renderFSLyrics();
     renderQueueSheet();
   }
@@ -1657,6 +1746,17 @@
         copyBtn.type = 'button';
         copyBtn.textContent = 'copy link';
         copyBtn.addEventListener('click', function () { copyPlaylistLink(p.id); });
+        var dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.textContent = 'download';
+        dlBtn.setAttribute('aria-label', 'download playlist for offline');
+        dlBtn.addEventListener('click', function () {
+          ensureFullRegistry().then(function () {
+            return api('/api/player/playlist?id=' + encodeURIComponent(p.id));
+          }).then(function (d2) {
+            downloadTracks((d2 && d2.playlist && d2.playlist.tracks) || []);
+          }).catch(function () { showToast('could not load the playlist'); });
+        });
         var delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.textContent = 'delete';
@@ -1681,6 +1781,7 @@
         });
         li.appendChild(name);
         li.appendChild(playBtn);
+        li.appendChild(dlBtn);
         li.appendChild(copyBtn);
         li.appendChild(delBtn);
         // the playlist's tracks, behind an expander — loaded once, on
@@ -1821,7 +1922,9 @@
   }
   function openChooser(trackIds, onDone) {
     closeChooser();
-    trackIds = (trackIds || []).filter(function (id) { return tracks[id]; });
+    trackIds = (trackIds || []).filter(function (id) {
+      return tracks[id] && !tracks[id].local;
+    });
     if (!trackIds.length) return;
     var first = tracks[trackIds[0]];
     chooser = document.createElement('div');
@@ -1914,15 +2017,51 @@
       ['play now', function () { closeCtx(); playFromList(id); }],
       ['play next', function () { closeCtx(); playNextItem(id); }],
       ['add to queue', function () { closeCtx(); addToQueue(id); }],
-      ['add to playlist…', function () { closeCtx(); openChooser([id]); }],
-      [t.onSuno
+    ];
+    if (t.local) {
+      // local file: no server surfaces (playlist/share/copy), just
+      // removal from this device.
+      items.push(['remove local file', function () {
+        closeCtx();
+        if (window.PlayerOffline) {
+          window.PlayerOffline.removeLocal(id).then(function () {
+            showToast('removed "' + t.title + '" from this device');
+            if (window.PlayerOffline.renderLocalPage) {
+              window.PlayerOffline.renderLocalPage();
+            }
+          });
+        }
+      }]);
+    } else {
+      var saved = window.PlayerOffline &&
+        window.PlayerOffline.isDownloaded(id);
+      items.push(saved
+        ? ['remove offline download', function () {
+            closeCtx();
+            window.PlayerOffline.removeDownload(id).then(function () {
+              showToast('removed the offline copy of "' + t.title + '"');
+            });
+          }]
+        : ['download for offline', function () {
+            closeCtx(); downloadTracks([id]);
+          }]);
+      items.push(['add to playlist…', function () {
+        closeCtx(); openChooser([id]);
+      }]);
+      items.push([t.onSuno
         ? 'share to tacitus · remix on suno'
         : 'share to tacitus · remix on suno (not on suno yet)',
-       function () { closeCtx(); shareTrack(id); }],
-      ['copy track link', function () { closeCtx(); copyLink(id); }],
-      ['copy short link', function () { closeCtx(); copyShortLink(id); }],
-      ['select multiple', function () { closeCtx(); enterSelect(id); }],
-    ];
+       function () { closeCtx(); shareTrack(id); }]);
+      items.push(['copy track link', function () {
+        closeCtx(); copyLink(id);
+      }]);
+      items.push(['copy short link', function () {
+        closeCtx(); copyShortLink(id);
+      }]);
+    }
+    items.push(['select multiple', function () {
+      closeCtx(); enterSelect(id);
+    }]);
     // when the tap setting is "add", a plain tap never replaces the
     // queue — so the menu offers the replace path explicitly, right
     // after "play now". with the default "replace" the existing "add
@@ -2321,6 +2460,7 @@
     });
   }
   document.querySelectorAll('ul.tracks').forEach(wireTrackList);
+  window.__playerWireTrackList = wireTrackList;
 
   // (+ button on each row lives in registerRow above, so rows added
   // after load get one too.)
@@ -2623,6 +2763,23 @@
   if (fsRepeat) fsRepeat.addEventListener('click', cycleRepeat);
   if (fsShare) fsShare.addEventListener('click', function () { if (currentId) shareTrack(currentId); });
   if (fsCopy) fsCopy.addEventListener('click', function () { if (currentId) copyLink(currentId); });
+  if (fsDownload) fsDownload.addEventListener('click', function () {
+    if (!currentId || !window.PlayerOffline) return;
+    var t = tracks[currentId];
+    if (!t || t.local) return;
+    if (window.PlayerOffline.isDownloaded(currentId)) {
+      window.PlayerOffline.removeDownload(currentId).then(function () {
+        showToast('removed the offline copy of "' + t.title + '"');
+        renderFS();
+      });
+    } else {
+      downloadTracks([currentId]);
+      // label flips when the download lands (changed event below)
+    }
+  });
+  document.addEventListener('laplaya-offline-changed', function () {
+    renderFS();
+  });
   if (fsQueueBtn) fsQueueBtn.addEventListener('click', openSheet);
   if (qsClose) qsClose.addEventListener('click', closeSheet);
   if (qsBackdrop) qsBackdrop.addEventListener('click', closeSheet);
@@ -2679,6 +2836,28 @@
     if (filterBtn) filterBtn.hidden = onSettings;
     if (selToggle) selToggle.hidden = onSettings;
   }
+  // artist/album pages get a download-all for the list on the page
+  // (group download where the ui already groups; the index groups
+  // are whole collections, so select mode covers those instead).
+  function injectGroupDownload() {
+    var path = window.location.pathname || '';
+    if (!/^\/(artist|album)\/[^/]+\/$/.test(path)) return;
+    var main = document.querySelector('#spa-content main');
+    var ul = main && main.querySelector('ul.tracks');
+    if (!main || !ul || main.querySelector('.group-download')) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'group-download';
+    btn.textContent = 'download all for offline';
+    btn.addEventListener('click', function () {
+      var ids = [];
+      ul.querySelectorAll('a.t[data-id]').forEach(function (a) {
+        ids.push(a.getAttribute('data-id'));
+      });
+      downloadTracks(ids);
+    });
+    main.insertBefore(btn, ul);
+  }
   function refreshPageEls() {
     plSec = document.getElementById('playlists');
     plList = document.getElementById('playlist-list');
@@ -2703,6 +2882,7 @@
     if (plSec) renderPlaylists();
   }
   refreshPageEls();
+  injectGroupDownload();
   applyHeaderForPage();
   // multi-select bar
   if (selToggle) selToggle.addEventListener('click', function () {
@@ -2773,6 +2953,12 @@
     var ids = orderedSelection();
     if (!ids.length) return;
     openChooser(ids, function () { exitSelect(); });
+  });
+  if (selDownload) selDownload.addEventListener('click', function () {
+    var ids = orderedSelection();
+    if (!ids.length) return;
+    downloadTracks(ids);
+    exitSelect();
   });
   if (selCancel) selCancel.addEventListener('click', exitSelect);
   // dismiss overlays
@@ -2885,6 +3071,8 @@
     if (document.getElementById('settings')) return 'settings';
     if (document.getElementById('stats')) return 'recaps';
     if (document.getElementById('now-state')) return 'now';
+    if (document.getElementById('offline-list')) return 'offline';
+    if (document.getElementById('local-list')) return 'local';
     return null;
   }
   function teardownPageModule() {
@@ -2892,6 +3080,8 @@
     else if (activePageModule === 'settings' && window.__spaSettings) window.__spaSettings.destroy();
     else if (activePageModule === 'recaps' && window.__spaRecaps) window.__spaRecaps.destroy();
     else if (activePageModule === 'now' && window.__spaNow) window.__spaNow.destroy();
+    else if (activePageModule === 'offline' && window.__spaOffline) window.__spaOffline.destroy();
+    else if (activePageModule === 'local' && window.__spaLocal) window.__spaLocal.destroy();
     activePageModule = null;
   }
   function initPageModule() {
@@ -2901,9 +3091,12 @@
     else if (activePageModule === 'settings' && window.__spaSettings) window.__spaSettings.init();
     else if (activePageModule === 'recaps' && window.__spaRecaps) window.__spaRecaps.init();
     else if (activePageModule === 'now' && window.__spaNow) window.__spaNow.init();
+    else if (activePageModule === 'offline' && window.__spaOffline) window.__spaOffline.init();
+    else if (activePageModule === 'local' && window.__spaLocal) window.__spaLocal.init();
+    if (window.__spaOfflineSettings) window.__spaOfflineSettings.init();
   }
   function isSpaPath(path) {
-    return /^\/(?:files\/|artists\/|albums\/|artist\/[^/]+\/|album\/[^/]+\/|playlists\/|settings\/|recaps\/|add\/|now\/|now\/[^/]+\/)?$/.test(path);
+    return /^\/(?:files\/|artists\/|albums\/|artist\/[^/]+\/|album\/[^/]+\/|playlists\/|settings\/|recaps\/|add\/|now\/|now\/[^/]+\/|offline\/|local\/)?$/.test(path);
   }
   function afterSwap() {
     // the /add session may have changed on the page just left (a login
@@ -2926,6 +3119,8 @@
     wireArtistRows();
     pageFlatLists();
     refreshPageEls();
+    injectGroupDownload();
+    if (window.PlayerOffline) window.PlayerOffline.decorateRows(document);
     applyHeaderForPage();
     applyFilter();
     markPlayingRow();
