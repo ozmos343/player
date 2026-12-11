@@ -30,3 +30,5 @@ added.json
 /offline.html
 /api/player/_ids.js
 /api/player/_meta.js
+/offline/
+/local/
