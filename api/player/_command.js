@@ -1,4 +1,6 @@
 // /api/player/command — the remote-control channel for /remote/.
+// consolidated dec 11, 2026: underscore module dispatched by router.js;
+// the public url is unchanged (vercel.json rewrite).
 // postMessage can't reach across devices, so the server is the
 // middleman: the remote page POSTs a command, the playing session
 // polls for it (GET) and obeys. oz-only both ways — a valid oz token

@@ -1,4 +1,6 @@
 // /api/player/now — what's playing right now, per identity.
+// consolidated dec 11, 2026: underscore module dispatched by router.js;
+// the public url is unchanged (vercel.json rewrite).
 // public, no auth (external services read it without a login).
 //
 // POST — heartbeat from the player. body { track_id, is_playing,
