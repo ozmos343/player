@@ -2059,9 +2059,7 @@
         closeCtx(); copyShortLink(id);
       }]);
     }
-    items.push(['select multiple', function () {
-      closeCtx(); enterSelect(id);
-    }]);
+    items.push(['select multiple', function () { closeCtx(); enterSelect(id); }]);
     // when the tap setting is "add", a plain tap never replaces the
     // queue — so the menu offers the replace path explicitly, right
     // after "play now". with the default "replace" the existing "add
@@ -2882,8 +2880,8 @@
     if (plSec) renderPlaylists();
   }
   refreshPageEls();
-  injectGroupDownload();
   applyHeaderForPage();
+  injectGroupDownload();
   // multi-select bar
   if (selToggle) selToggle.addEventListener('click', function () {
     if (selecting) exitSelect();
@@ -3119,9 +3117,9 @@
     wireArtistRows();
     pageFlatLists();
     refreshPageEls();
+    applyHeaderForPage();
     injectGroupDownload();
     if (window.PlayerOffline) window.PlayerOffline.decorateRows(document);
-    applyHeaderForPage();
     applyFilter();
     markPlayingRow();
     renderFS();
