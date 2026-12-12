@@ -2424,6 +2424,12 @@ SW_TEMPLATE = r"""// la.playa service worker — offline app shell (stage 2, Dec
 //   versioned shell cache. BUILD_ID is a hash of the shell code, so
 //   library-only rebuilds (the 15-min cron) don't churn the worker.
 // - /data.json: stale-while-revalidate from a stable cache.
+//   /data.json?fresh=1 is the skew escape hatch: network-first,
+//   stored back under the canonical key, cached copy only if the
+//   network fails. navigations are network-first, so after a cron
+//   rebuild the html can name a just-added artist while the SWR
+//   registry still predates it (expand -> "no tracks here", dec 11
+//   2026); the client retries once through ?fresh=1 on a miss.
 // - cover art (audio origin, images only): cache-first, capped.
 // - fonts: cache-first, capped; only gohufont is seeded (37 MB total
 //   across families — the rest cache on first use).
@@ -2579,6 +2585,28 @@ function staleWhileRevalidate(request, cacheName, event) {
   });
 }
 
+// /data.json?fresh=1 — see header. network-first; the fresh copy is
+// stored under the canonical /data.json key so later SWR reads are
+// current too. offline, the cached copy answers (no worse than SWR).
+function freshData(request) {
+  return fetch('/data.json', { cache: 'no-store' }).then(function (response) {
+    if (response && response.ok) {
+      var copy = response.clone();
+      caches.open(DATA_CACHE).then(function (cache) {
+        return cache.put('/data.json', copy);
+      }).catch(function () { return null; });
+    }
+    return response;
+  }).catch(function () {
+    return caches.open(DATA_CACHE).then(function (cache) {
+      return cache.match('/data.json');
+    }).then(function (cached) {
+      if (cached) return cached;
+      throw new Error('data.json unavailable offline');
+    });
+  });
+}
+
 // downloaded audio (stage 3): serve from laplaya-audio-v1 when the
 // url was explicitly saved; slice 206 ranges from the cached blob
 // (the download fetch is cors, so the stored response is readable —
@@ -2677,7 +2705,11 @@ self.addEventListener('fetch', function (event) {
   if (url.pathname.indexOf('/api/') === 0) return;
   if (url.pathname === '/sw.js') return;
   if (url.pathname === '/data.json') {
-    event.respondWith(staleWhileRevalidate(request, DATA_CACHE, event));
+    if (url.searchParams.get('fresh') === '1') {
+      event.respondWith(freshData(request));
+    } else {
+      event.respondWith(staleWhileRevalidate(request, DATA_CACHE, event));
+    }
     return;
   }
   if (url.pathname.indexOf('/assets/fonts/') === 0) {

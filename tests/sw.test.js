@@ -235,6 +235,27 @@ test('shell assets cache-first; data.json stale-while-revalidate', async () => {
     'net:' + ORIGIN + '/data.json', 'revalidated in background');
 });
 
+test('data.json?fresh=1 bypasses stale cache, re-seeds canonical key', async () => {
+  const { state, dispatch, req } = loadSW();
+  await dispatch('install');
+  // html/data skew (dec 11, 2026): cached registry predates the page
+  state.caches.get('laplaya-data-v1').set(ORIGIN + '/data.json',
+    { status: 200, body: 'stale-data' });
+  let r = await dispatch('fetch', req('/data.json?fresh=1'));
+  assert.ok(r.intercepted);
+  assert.strictEqual(await r.response.text(), 'net:' + ORIGIN + '/data.json',
+    'fresh copy from network, not the stale cache');
+  await new Promise((res) => setImmediate(res));
+  assert.strictEqual(
+    state.caches.get('laplaya-data-v1').get(ORIGIN + '/data.json').body,
+    'net:' + ORIGIN + '/data.json', 'canonical key re-seeded');
+  // offline: cached copy answers instead of failing
+  state.online = false;
+  r = await dispatch('fetch', req('/data.json?fresh=1'));
+  assert.strictEqual(await r.response.text(), 'net:' + ORIGIN + '/data.json',
+    'offline fresh falls back to cache');
+});
+
 test('cover art cache-first with cap; fonts cache-first', async () => {
   const { state, dispatch, req } = loadSW();
   await dispatch('install');
