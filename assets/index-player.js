@@ -2454,6 +2454,7 @@
     if (!opts.textarea) input.type = 'text';
     if (opts.textarea) input.rows = 6;
     if (opts.inputMode) input.setAttribute('inputmode', opts.inputMode);
+    if (!opts.textarea) input.maxLength = 300;
     input.value = value || '';
     input.setAttribute('aria-label', labelText);
     wrap.appendChild(input);
@@ -2539,6 +2540,11 @@
       if (payload.track_number && !/^\d+$/.test(payload.track_number)) {
         ui.error('track number must be a number (or blank to clear).');
         return;
+      }
+      // pond 1.5.0 wants ints ('' still clears): convert before send.
+      if (payload.year) payload.year = parseInt(payload.year, 10);
+      if (payload.track_number) {
+        payload.track_number = parseInt(payload.track_number, 10);
       }
       save.disabled = true;
       ui.error('');
@@ -2698,6 +2704,13 @@
       ui.error('');
       retagStart(added, force.checked).then(function (res) {
         save.disabled = false;
+        if (res.status === 409) {
+          // one retag at a time pond-side: say so and get out of the
+          // way instead of error-spamming retries.
+          closeTagSheet();
+          showToast('re-tagging already running — wait for it to finish.');
+          return;
+        }
         if (res.body.error || res.status >= 400 || !res.body.job_id) {
           noteTagAuthFailure(res.status);
           ui.error(res.body.error ||
@@ -2733,7 +2746,7 @@
         errors = 0;
         var s = res.body;
         if (s.state === 'done' || s.state === 'error' ||
-            s.state === 'failed') {
+            s.state === 'failed' || s.state === 'interrupted') {
           var msg = 're-tagging ' + s.state + ': ' + (s.changed || 0) +
             ' changed, ' + (s.skipped_manual || 0) +
             ' manual kept, ' + (s.errors || 0) + ' errors (' +
