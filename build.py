@@ -589,14 +589,18 @@ with open(os.path.join(SRC, "api/player/_ids.js"), "w") as f:
     f.write(f"// known track ids (generated from the combined index: {SC_N} soundcloud + {SUNO_N} suno + {YT_N} youtube + {YIN_N} yung-innanet).\n")
     f.write("module.exports = new Set(" + json.dumps(ids) + ");\n")
 
-# _meta.js — id -> { title, artist, source, cover_url, short_id } for the
+# _meta.js — id -> { title, artist, source, cover_url, short_id, album,
+# audio_url, duration_ms, permalink_url, suno_clip_id } for the
 # play/stats api. cover_url rides along for the now-playing endpoint
 # (the /np bouncer command needs the art with the track); null when the
 # track has no cover (seed suno tracks) — the reader decides how to
 # render that, never the endpoint. short_id rides along so the
 # now-playing endpoint can serve the compact /listen/<short>/ url
-# (short_url) next to the semantic listen_url.
-meta = {t["id"]: {"title": t["title"], "artist": t["artist"], "source": t["source"], "cover_url": t.get("cover_url"), "short_id": t["short_id"]} for t in tracks}
+# (short_url) next to the semantic listen_url. album/audio_url/
+# duration_ms/permalink_url/suno_clip_id ride along for the remix
+# route (dec 11, 2026): the bidipoqo job payload carries the song
+# context server-side, resolved from here, never from the client.
+meta = {t["id"]: {"title": t["title"], "artist": t["artist"], "source": t["source"], "cover_url": t.get("cover_url"), "short_id": t["short_id"], "album": t.get("album"), "audio_url": t.get("audio_url"), "duration_ms": t.get("duration_ms"), "permalink_url": t.get("permalink_url"), "suno_clip_id": t.get("suno_clip_id")} for t in tracks}
 with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
     f.write("// track metadata for the play api (generated from the combined index).\n")
     f.write("module.exports = " + json.dumps(meta) + ";\n")

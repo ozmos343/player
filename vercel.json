@@ -33,6 +33,10 @@
       "destination": "/api/player/router?route=playlists"
     },
     {
+      "source": "/api/player/remix",
+      "destination": "/api/player/router?route=remix"
+    },
+    {
       "source": "/api/player/stats",
       "destination": "/api/player/router?route=stats"
     },
