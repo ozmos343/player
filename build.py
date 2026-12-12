@@ -970,6 +970,13 @@ ul.queue li.played a.t{color:var(--muted)}
 #add-disk{border:1px dashed var(--line-strong);padding:12px 16px;margin:16px 0;max-width:640px}
 #add-disk .bar{height:10px;background:var(--pane2);margin:8px 0}
 #add-disk .bar i{display:block;height:100%;background:var(--green)}
+#add-delegates{max-width:640px;margin:0 0 16px}
+#add-delegates:empty{display:none}
+#add-delegates .delegate-line{margin:2px 0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+#add-delegates .delegate-line.offline{opacity:.55}
+#add-delegates .delegate-name{color:var(--text)}
+#add-delegates .delegate-wall.suspect,#add-delegates .delegate-wall.cooldown{color:var(--amber)}
+#add-delegates .delegate-wall.walled{color:var(--pink)}
 #add-search{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0;max-width:640px}
 #add-search input{flex:1;min-width:200px;background:var(--pane);color:var(--text);border:1px solid var(--cyan);padding:10px 12px;font:inherit}
 #add-search button{background:var(--green);color:var(--on-green);border:0;font:inherit;font-weight:700;cursor:pointer;padding:10px 16px;min-height:44px}
