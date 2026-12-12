@@ -424,6 +424,10 @@ for e in added:
         "permalink_url": e.get("origin_url") or e["audio_url"],
         "created_at": e.get("added_at"),
         "added": True,
+        # tag-editor fields pass through when the service entry carries
+        # them (manual edits / re-tagging write them pond-side).
+        "year": e.get("year") or None,
+        "track_number": e.get("track_number") or None,
         "lyrics": (e.get("lyrics") or "").strip() or None,
         "synced_lyrics": (e.get("synced_lyrics") or "").strip() or None,
     })
@@ -775,6 +779,21 @@ a{transition:color .15s}
 #pl-chooser .row{display:flex;gap:8px}
 #pl-chooser input{flex:1;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--cyan);padding:8px 10px;font:inherit}
 #pl-chooser .close{margin-top:12px;background:var(--pane);color:var(--muted);border:1px solid var(--line-strong);font:inherit;cursor:pointer;padding:6px 12px}
+/* tag editor sheet (dec 11, 2026): mobile-first bottom sheet, theme
+   tokens only so hub/playa/bbs/terminal all reskin it. */
+#tag-sheet{position:fixed;left:50%;bottom:0;transform:translateX(-50%);background:var(--pane);border:1px solid var(--green);border-bottom:0;padding:16px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom));z-index:72;width:min(480px,100vw);max-height:88dvh;overflow-y:auto;box-sizing:border-box}
+#tag-sheet h3{margin:0 0 12px;color:var(--green);font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tag-sheet .tag-field{display:block;margin:0 0 12px}
+#tag-sheet .tag-field span{display:block;color:var(--muted);font-size:13px;margin-bottom:4px}
+#tag-sheet input[type="text"],#tag-sheet textarea{width:100%;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--cyan);padding:10px;font:inherit;min-height:44px}
+#tag-sheet textarea{resize:vertical}
+#tag-sheet .tag-err{color:var(--pink);margin:0 0 12px}
+#tag-sheet .tag-force{display:flex;gap:10px;align-items:center;margin:0 0 14px;cursor:pointer;min-height:44px}
+#tag-sheet .tag-force input{accent-color:var(--green);width:20px;height:20px}
+#tag-sheet .tag-btns{display:flex;gap:10px}
+#tag-sheet .tag-btns button{flex:1;background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:10px 14px;min-height:48px}
+#tag-sheet .tag-btns button:hover{border-color:var(--green);color:var(--green)}
+#tag-sheet .tag-btns button:disabled{color:var(--muted);border-color:var(--line-strong);cursor:default}
 /* table rows: the whole row is the tap target, not just the words */
 ul.tracks li{display:flex;align-items:center;gap:8px;padding:12px 4px;border-bottom:1px solid var(--row);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 /* track-row columns (oz, dec 11, 2026): the title wins. the old grid
@@ -1253,6 +1272,10 @@ def track_li(t, search_extra, show_artist=False):
     # of the semantic id handy, and must never guess the scheme).
     short_attr = f' data-short="{esc(t["short_id"])}"' if t.get("short_id") else ""
     album_attr = f' data-album="{esc(t.get("album") or "")}"' if t.get("album") else ""
+    # data-year / data-track feed the tag editor's prefill (dec 11,
+    # 2026); absent when the library entry doesn't carry them.
+    year_attr = f' data-year="{esc(str(t["year"]))}"' if t.get("year") else ""
+    track_attr = f' data-track="{esc(str(t["track_number"]))}"' if t.get("track_number") else ""
     cover_attr = f' data-cover="{esc(t["cover_url"])}"' if t.get("cover_url") else ""
     on_suno = '<span class="on-suno" title="also on suno">on suno</span>' if t.get("suno_clip_id") else ""
     artist = f'<span class="t-artist">{esc(t["artist"])}</span>' if show_artist else ""
@@ -1261,7 +1284,7 @@ def track_li(t, search_extra, show_artist=False):
         f'<li data-title="{esc(t["title"].lower())} {esc(search_extra.lower())}">'
         f'<a class="{cls}" href="/track/{t["slug"]}/" data-id="{esc(t["id"])}" '
         f'data-url="{esc(t["audio_url"])}" data-dur="{t["duration_ms"]}" data-artist="{esc(t["artist"])}" '
-        f'data-source="{src}"{suno_attr}{added_attr}{short_attr}{album_attr}{cover_attr}>'
+        f'data-source="{src}"{suno_attr}{added_attr}{short_attr}{album_attr}{year_attr}{track_attr}{cover_attr}>'
         f'<span class="t-title">{esc(t["title"])}</span>{artist}'
         f'<span class="src">{src}</span>{on_suno}'
         f'<span class="dur">[{dur(t["duration_ms"])}]</span></a></li>'
@@ -1385,6 +1408,12 @@ def settings_markup():
 <p class="sub">click a key to change it — press any key, esc cancels. + adds another key for the same thing. the list above shows the defaults; these are the keys in use right now. escape always closes things and can't be rebound.</p>
 <div id="keybind-list"></div>
 </section>
+<section id="library-tags" hidden>
+<h2>library tags</h2>
+<p class="sub">downloaded tracks can be re-tagged against musicbrainz/acoustid, or fixed by hand from a track's long-press menu (edit tags). manual edits are kept — automation never overwrites them unless you force it in the confirm.</p>
+<div class="set-row"><button id="retag-library" type="button">re-run tagging on the whole library…</button></div>
+<p class="sub">the library pass is long and rate-limited; progress shows as toasts while it runs.</p>
+</section>
 <section id="storage">
 <h2>offline storage</h2>
 <p class="sub" id="set-storage-note">downloaded tracks and local files live on this device only.</p>
@@ -1489,6 +1518,8 @@ def player_chrome():
 <button id="sel-queue" type="button">add to queue</button>
 <button id="sel-playlist" type="button">add to playlist</button>
 <button id="sel-download" type="button">download for offline</button>
+<button id="sel-tags" type="button" hidden>set artist…</button>
+<button id="sel-retag" type="button" hidden>re-run tagging…</button>
 <button id="sel-cancel" type="button">cancel</button>
 </div>
 <script>window.__addService = {json.dumps(ADD_SERVICE_URL)};</script>
