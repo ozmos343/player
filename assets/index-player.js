@@ -272,6 +272,7 @@
   var fsShuffle = document.getElementById('fs-shuffle');
   var fsRepeat = document.getElementById('fs-repeat');
   var fsShare = document.getElementById('fs-share');
+  var fsRemix = document.getElementById('fs-remix');
   var fsDownload = document.getElementById('fs-download');
   var fsCopy = document.getElementById('fs-copy');
   var fsLyrics = document.getElementById('fs-lyrics');
@@ -1515,6 +1516,11 @@
       fsDownload.hidden = !t || !!t.local;
       fsDownload.textContent = saved
         ? 'saved for offline — remove' : 'download for offline';
+    }
+    if (fsRemix) {
+      // remix (dec 11, 2026): oz-token browsers only, current
+      // track, never local files. visitors keep fs-share.
+      fsRemix.hidden = !t || !!t.local || !ozToken();
     }
     renderFSLyrics();
     renderQueueSheet();
@@ -3473,6 +3479,7 @@
   if (fsShuffle) fsShuffle.addEventListener('click', toggleShuffle);
   if (fsRepeat) fsRepeat.addEventListener('click', cycleRepeat);
   if (fsShare) fsShare.addEventListener('click', function () { if (currentId) shareTrack(currentId); });
+  if (fsRemix) fsRemix.addEventListener('click', function () { if (currentId) openRemixConfirm(currentId); });
   if (fsCopy) fsCopy.addEventListener('click', function () { if (currentId) copyLink(currentId); });
   if (fsDownload) fsDownload.addEventListener('click', function () {
     if (!currentId || !window.PlayerOffline) return;

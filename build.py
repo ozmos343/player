@@ -896,8 +896,8 @@ html.fs-open,html.fs-open body{overflow:hidden}
 #fs-repeat{position:relative}
 #fs-repeat .rep-one{position:absolute;top:2px;right:8px;font-size:12px;line-height:1;font-weight:700}
 .fs-seek{height:44px}
-#fs-share,#fs-copy{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:10px 16px;min-height:48px}
-#fs-share:hover,#fs-copy:hover{border-color:var(--green);color:var(--green)}
+#fs-share,#fs-copy,#fs-remix{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);font:inherit;cursor:pointer;padding:10px 16px;min-height:48px}
+#fs-share:hover,#fs-copy:hover,#fs-remix:hover{border-color:var(--green);color:var(--green)}
 #fs .fs-top{display:flex;justify-content:space-between;align-items:center}
 #fs-queue-btn{background:var(--pane);color:var(--cyan);border:1px solid var(--cyan);cursor:pointer;min-width:48px;min-height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
 #fs-queue-btn:hover{border-color:var(--green);color:var(--green)}
@@ -1492,7 +1492,7 @@ def player_chrome():
 <div class="fs-art" aria-hidden="true"><iframe id="fs-viz" title="visualizer" aria-hidden="true" tabindex="-1" hidden></iframe><img id="fs-art-img" alt="" hidden /><span id="fs-art-title">la.playa</span><button id="fs-viz-fs-exit" type="button" aria-label="exit fullscreen visualizer" title="exit fullscreen (esc)">✕</button></div>
 <h2 id="fs-title">nothing playing</h2>
 <p class="sub" id="fs-artist"></p>
-<p><button id="fs-share" type="button">share to tacitus &middot; remix on suno</button> <button id="fs-copy" type="button">copy link</button> <button id="fs-download" type="button">download for offline</button></p>
+<p><button id="fs-remix" type="button" hidden>remix…</button> <button id="fs-share" type="button">share to tacitus &middot; remix on suno</button> <button id="fs-copy" type="button">copy link</button> <button id="fs-download" type="button">download for offline</button></p>
 <section id="fs-lyrics" hidden><h2>lyrics</h2><pre id="fs-lyrics-text"></pre></section>
 </div>
 <div class="fs-bottom">
