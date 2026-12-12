@@ -2076,7 +2076,13 @@
     ];
     if (t.local) {
       // local file: no server surfaces (playlist/share/copy), just
-      // removal from this device.
+      // removal from this device. remix is listed for oz so the
+      // tap explains itself instead of the entry silently missing.
+      if (ozToken()) {
+        items.push(['remix…', function () {
+          closeCtx(); openRemixConfirm(id);
+        }]);
+      }
       items.push(['remove local file', function () {
         closeCtx();
         if (window.PlayerOffline) {
@@ -2104,10 +2110,18 @@
       items.push(['add to playlist…', function () {
         closeCtx(); openChooser([id]);
       }]);
-      items.push([t.onSuno
-        ? 'share to tacitus · remix on suno'
-        : 'share to tacitus · remix on suno (not on suno yet)',
-       function () { closeCtx(); shareTrack(id); }]);
+      // remix (dec 11, 2026): oz-token browsers fire the bidipoqo
+      // job directly; everyone else keeps the manual share sheet.
+      if (ozToken()) {
+        items.push(['remix…', function () {
+          closeCtx(); openRemixConfirm(id);
+        }]);
+      } else {
+        items.push([t.onSuno
+          ? 'share to tacitus · remix on suno'
+          : 'share to tacitus · remix on suno (not on suno yet)',
+         function () { closeCtx(); shareTrack(id); }]);
+      }
       items.push(['copy track link', function () {
         closeCtx(); copyLink(id);
       }]);
@@ -2775,6 +2789,73 @@
       });
     }
     setTimeout(tick, 1500);
+  }
+
+  // ---- remix button (dec 11, 2026) ---------------------------------------
+  // oz-token browsers only: the menu entry replaces the manual
+  // share-to-tacitus item, and the server enforces the token
+  // regardless (POST /api/player/remix). a tap mints real agent
+  // work, so a small confirm sheet names the track first; the job
+  // lands on the main agent, who opens a per-remix suno.remix
+  // chat, uploads to suno first if needed, and proposes settings
+  // — generation still waits for oz's explicit confirmation.
+  var remixInFlight = false;
+  function openRemixConfirm(id) {
+    var t = tracks[id];
+    if (!t || !ozToken()) return;
+    if (t.local) {
+      showToast('local files can\'t be remixed — no server audio ' +
+        'to upload to suno.');
+      return;
+    }
+    var ui = openTagSheet('remix', 'remix — ' + t.title);
+    var p = document.createElement('p');
+    p.className = 'sub';
+    p.textContent = 'remix "' + t.title + '" by ' + (t.artist || '?') +
+      '? sends to a new suno.remix chat — tacitus uploads it to ' +
+      'suno first if needed, then proposes settings. nothing ' +
+      'generates without your confirmation.';
+    ui.sheet.appendChild(p);
+    var send = tagSheetButtons(ui.sheet, 'send remix request', function () {
+      if (remixInFlight) return;
+      remixInFlight = true;
+      send.disabled = true;
+      ui.error('');
+      fetch('/api/player/remix', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ oztoken: ozToken(), track_id: id }),
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; })
+          .then(function (d) { return { status: r.status, body: d }; });
+      }).then(function (res) {
+        remixInFlight = false;
+        send.disabled = false;
+        if (res.status === 200 && res.body.ok) {
+          closeTagSheet();
+          showToast('remix requested — watch for the suno.remix chat' +
+            (res.body.job_id
+              ? ' (job ' + String(res.body.job_id).slice(0, 8) + ')'
+              : ''));
+          return;
+        }
+        if (res.status === 429) {
+          closeTagSheet();
+          showToast('remix already requested recently for this track.');
+          return;
+        }
+        if (res.status === 503) {
+          ui.error('remix is not configured yet — try again later.');
+          return;
+        }
+        ui.error(res.body.error ||
+          ('remix request failed (' + res.status + ')'));
+      }).catch(function () {
+        remixInFlight = false;
+        send.disabled = false;
+        ui.error('could not reach the player api — try again.');
+      });
+    });
   }
 
   // ---- multi-select --------------------------------------------------------
