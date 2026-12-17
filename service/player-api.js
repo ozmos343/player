@@ -13,6 +13,7 @@ const path = require('path');
 const lib = require('../api/player/_lib');
 const HANDLERS = {
   auth: require('../api/player/_auth'),
+  passkey: require('../api/player/_passkey'),
   command: require('../api/player/_command'),
   events: require('../api/player/_events'),
   handoff: require('../api/player/_handoff'),
@@ -141,6 +142,9 @@ async function route(req, res) {
     return res.status(r.status).send(r.body);
   }
   if (name === 'add') return addProxy(req, res, url);
+  // passkey (dec 17, 2026): /player/auth/passkey[/options|/enroll[/options]]
+  // — the handler reads the sub-route off the pathname.
+  if (name === 'auth' && seg[2] === 'passkey') return HANDLERS.passkey(req, res);
   // radio (dec 16 2026): /player/radio.pls + /player/radio.mp3 —
   // the handler sniffs the pathname; long-lived stream, see
   // api/player/_radio.js + docs/radio-stream.md.

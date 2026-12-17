@@ -170,6 +170,19 @@ skips unsaved tracks with a toast instead of stalling.
 - POST /api/player/listen { track_id, listened_seconds } — log a listen-time delta
 - GET /api/player/stats?year=2026|all — totals, top tracks/artists, by day
 - POST /api/player/auth { passcode } — log a device in as oz (returns a 30-day token)
+- POST /api/player/auth/passkey/options — webauthn login options
+  { challenge, rp_id, allow_credentials, timeout } (b64url)
+- POST /api/player/auth/passkey { credential_id, client_data_json,
+  authenticator_data, signature } — passkey login, returns the same
+  30-day token as the passcode (which stays as the fallback)
+- POST /api/player/auth/passkey/enroll/options + /enroll — enroll a
+  passkey, gated by { passcode } or a logged-in device's { oztoken };
+  /settings/ has both buttons, /remote/ has passkey login. rp_id is
+  the web player host, tunes.casuconsulto.click (preview/localhost
+  origins get their own rp from the allowlist in _passkey.js;
+  PLAYER_PASSKEY_ORIGINS overrides). ES256/EdDSA/RS256, attestation
+  none + packed self, UP+UV required. on the api box the same routes
+  live under /player/auth/passkey/… (assets/api-base.js rewrites).
 - POST /api/player/now { track_id, is_playing, position, duration, started_at, cover_url, listen_url } — now-playing heartbeat
 - GET /api/player/now — oz's now-playing (track incl. cover_url + listen_url, is_playing, started_at, position, duration, last_seen, stale)
 - GET /api/player/now?session=<sid> — one fingerprint session's now-playing, same shape
@@ -182,7 +195,10 @@ skips unsaved tracks with a toast instead of stalling.
 kv keys (shared hardchats-kv store, `player:` prefix): `player:plays`
 (play + listen events, newest first), `player:playlist_ids` (playlist
 ids, newest first), `player:playlist:<id>` (json playlist),
-`player:sessions:<token>` (oz login token, ex 30 days), `player:now:oz`
+`player:sessions:<token>` (oz login token, ex 30 days),
+`player:passkey:credentials` (passkey registry json) +
+`player:passkey:challenge:<sha256>` (single-use challenges, ex 300s),
+`player:now:oz`
 (oz's now-playing state), `player:now:<sid>` (one fingerprint
 session's now-playing state). identity: every browser sends a
 fingerprint `sid` (localstorage player:session) with every

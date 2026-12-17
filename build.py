@@ -1588,8 +1588,9 @@ def settings_markup():
 <h2>this device is oz</h2>
 <p class="sub" id="oz-status">not logged in as oz — plays from this browser count as a visitor, not as yours.</p>
 <form id="oz-login-form" class="login-form" method="post" action="/api/player/auth"><input type="text" name="username" autocomplete="username" value="oz" class="visually-hidden" aria-hidden="true" tabindex="-1" /><label for="oz-passcode">passcode</label><input id="oz-passcode" name="password" type="password" placeholder="passcode" autocomplete="current-password" aria-label="oz passcode" /> <button id="oz-login-btn" type="submit">log in as oz</button> <span class="sub" id="oz-msg"></span></form>
+<p><button id="oz-passkey-login" type="button">log in with passkey</button> <button id="oz-passkey-enroll" type="button">enroll a passkey</button> <span class="sub" id="oz-passkey-msg"></span></p>
 <p><button id="oz-logout" type="button" hidden>log out</button></p>
-<p class="sub">the passcode is never stored on this device — only the login token is. a new browser isn't oz until the passcode is entered there.</p>
+<p class="sub">the passcode is never stored on this device — only the login token is. a new browser isn't oz until the passcode is entered there, or a passkey enrolled here logs it in. enrolling a passkey needs the passcode above, or an already logged-in device.</p>
 </section>
 <section id="device-session">
 <h2>this device + sessions</h2>
@@ -1798,6 +1799,7 @@ def player_chrome():
 <script defer src="/assets/track-sort.js"></script>
 <script defer src="/assets/index-player.js"></script>
 <script defer src="/assets/add.js"></script>
+<script defer src="/assets/passkey.js"></script>
 <script defer src="/assets/settings.js"></script>
 <script defer src="/assets/recaps.js"></script>
 <script defer src="/assets/now.js"></script>
@@ -1929,6 +1931,7 @@ remote_html = head("remote — la.playa", "control what's playing from your phon
 <div id="remote-auth">
 <p class="sub">log in as oz to send commands.</p>
 <form id="remote-auth-form" class="remote-row login-form" method="post" action="/api/player/auth"><input type="text" name="username" autocomplete="username" value="oz" class="visually-hidden" aria-hidden="true" tabindex="-1" /><label for="remote-passcode">passcode</label><input id="remote-passcode" name="password" type="password" placeholder="passcode" autocomplete="current-password" /><button id="remote-login-btn" type="submit">log in</button></form>
+<p><button id="remote-passkey-login" type="button">log in with passkey</button></p>
 <p class="sub" id="remote-auth-msg"></p>
 </div>
 <div id="remote-main" hidden>
@@ -1951,6 +1954,8 @@ remote_html = head("remote — la.playa", "control what's playing from your phon
 </div>
 <noscript><p class="sub">the remote needs javascript — the controls post commands to the playing session.</p></noscript>
 </main>
+<script src="/assets/api-base.js"></script>
+<script defer src="/assets/passkey.js"></script>
 <script defer src="/assets/remote.js"></script>
 </body>
 </html>
@@ -2241,6 +2246,7 @@ SW_PRECACHE = [
     "/assets/glyph-field.js",
     "/assets/living-background.js",
     "/assets/add.js",
+    "/assets/passkey.js",
     "/assets/settings.js",
     "/assets/recaps.js",
     "/assets/now.js",

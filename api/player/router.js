@@ -15,6 +15,7 @@
 
 const HANDLERS = {
   'auth': require('./_auth'),
+  'passkey': require('./_passkey'),
   'command': require('./_command'),
   'events': require('./_events'),
   'handoff': require('./_handoff'),
