@@ -1268,7 +1268,12 @@
   // postMessage `set` instead — reloading the iframe would re-fetch
   // the whole 271-image library.
   function vizUrl() {
-    return 'https://343.casuconsulto.click/embed/?embed=1&autovj=1&mouse=off'
+    // embed.html directly, not /embed/: the pretty path is a
+    // vercel.json rewrite that a deploy-set omission dropped
+    // (oz dec 17, embed 404 while embed.html stayed 200, and
+    // vercel deploys are fair-use blocked so it can't be
+    // restored from here). the file is the contract.
+    return 'https://343.casuconsulto.click/embed.html?embed=1&autovj=1&mouse=off'
       + '&reactivity=' + encodeURIComponent(vizMode)
       + '&sensitivity=' + vizSens.toFixed(2);
   }

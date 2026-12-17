@@ -49,6 +49,11 @@ test('direct-deck pause cannot kill a stream-fed viz', () => {
   assert.match(src, /if \(vizOn && !radioPlaying\) \{\s*\n\s*vizStopLoop\(\)/);
 });
 
+test('embed url is the file, not the droppable rewrite', () => {
+  assert.match(src, /343\.casuconsulto\.click\/embed\.html\?embed=1/);
+  assert.doesNotMatch(src, /343\.casuconsulto\.click\/embed\/\?/);
+});
+
 test('toggle/open start the loop from either mode', () => {
   assert.match(src, /if \(vizSource\(\)\) \{ ensureVizAudio\(\); vizStartLoop\(\); \}/);
   assert.match(src, /if \(vizSource\(\)\) vizStartLoop\(\);/);
