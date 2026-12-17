@@ -1370,14 +1370,36 @@
     } catch (e) { vizAudio = false; return null; }
     return vizAudio;
   }
-  function vizSyncShadow() {
-    if (!vizShadow || !audio.src) return;
+  // what is actually making sound right now: the radio stream
+  // element in stream mode (the direct deck sits paused — keying
+  // the viz off it alone starved the embed, oz dec 17), else the
+  // direct deck. radioPlaying/radioAudio are declared with the
+  // radio section below; var hoisting makes them readable here
+  // by the time any of this runs.
+  function vizSource() {
+    if (typeof radioPlaying !== 'undefined' && radioPlaying &&
+        radioAudio && radioAudio.src) {
+      return { src: radioAudio.src, live: true, el: radioAudio };
+    }
+    if (audio && !audio.paused && audio.src) {
+      return { src: audio.src, live: false, el: audio };
+    }
+    return null;
+  }
+  function vizSyncShadow(source) {
+    if (!vizShadow || !source) return;
     try {
-      if (vizShadow.src !== audio.src) {
-        vizShadow.src = audio.src;
-        vizShadow.currentTime = audio.currentTime || 0;
-      } else if (Math.abs(vizShadow.currentTime - audio.currentTime) > 0.3) {
-        vizShadow.currentTime = audio.currentTime;
+      if (vizShadow.src !== source.src) {
+        vizShadow.src = source.src;
+        // live stream: never seek the shadow. its clock starts
+        // at its own join, so it always "drifts" from the radio
+        // element's — seeking on that would rebuffer every tick.
+        if (!source.live) {
+          vizShadow.currentTime = source.el.currentTime || 0;
+        }
+      } else if (!source.live &&
+          Math.abs(vizShadow.currentTime - source.el.currentTime) > 0.3) {
+        vizShadow.currentTime = source.el.currentTime;
       }
     } catch (e) { /* metadata not loaded yet — the next tick retries */ }
     if (vizShadow.paused) {
@@ -1388,7 +1410,8 @@
   function vizTick(ts) {
     vizRaf = null;
     if (!vizOn || !fsEl || fsEl.hidden) return;
-    if (audio.paused) {
+    var source = vizSource();
+    if (!source) {
       if (vizShadow && !vizShadow.paused) vizShadow.pause();
       return;
     }
@@ -1396,7 +1419,7 @@
       vizLastPost = ts;
       var va = ensureVizAudio();
       if (va) {
-        vizSyncShadow();
+        vizSyncShadow(source);
         if (va.ctx.state === 'suspended') va.ctx.resume().catch(function () {});
         va.analyser.getByteFrequencyData(va.bins);
         vizPost({ type: '343-viz', cmd: 'audio', data: va.bins.slice() });
@@ -1437,7 +1460,7 @@
       fsViz.hidden = false;
     }
     if (vizLoaded) vizPost({ type: '343-viz', cmd: 'resume' });
-    if (!audio.paused) { ensureVizAudio(); vizStartLoop(); }
+    if (vizSource()) { ensureVizAudio(); vizStartLoop(); }
     showToast('visualizer on · ' + vizMode);
   }
   function toggleViz() { setViz(!vizOn); }
@@ -1726,6 +1749,13 @@
       radioAudio.removeAttribute('src');
       radioAudio.load();
     }
+    // stream was feeding the visualizer; direct deck is paused
+    // too, so nothing is making sound — pause the embed. a
+    // direct play restarts it via the deck 'play' event.
+    if (vizOn && (!audio || audio.paused)) {
+      vizStopLoop();
+      vizPost({ type: '343-viz', cmd: 'pause' });
+    }
     radioRender();
   }
   function radioToggle() {
@@ -1742,9 +1772,21 @@
     radioPlaying = true;
     radioAudio.play().catch(function () {
       radioPlaying = false;
+      if (vizOn) {
+        vizStopLoop();
+        vizPost({ type: '343-viz', cmd: 'pause' });
+      }
       radioRender();
       showToast('radio stream failed to start');
     });
+    // the stream is the sound now — feed the visualizer from it
+    // (vizSource prefers radioAudio while radioPlaying).
+    if (vizOn) {
+      var va = ensureVizAudio();
+      if (va && va.ctx.state === 'suspended') va.ctx.resume().catch(function () {});
+      if (vizLoaded) vizPost({ type: '343-viz', cmd: 'resume' });
+      vizStartLoop();
+    }
     radioRender();
     radioPollNow();
   }
@@ -2496,7 +2538,7 @@
     if (vizOn) {
       if (fsViz) fsViz.hidden = false;
       if (vizLoaded) vizPost({ type: '343-viz', cmd: 'resume' });
-      if (!audio.paused) vizStartLoop();
+      if (vizSource()) vizStartLoop();
     }
   }
   function closeFS() {
@@ -4473,7 +4515,10 @@
       stopNowHeartbeat();
       postNowPlaying(false);
       postLaPlayaState();
-      if (vizOn) {
+      // stream mode: radioToggle pauses the direct deck on its
+      // way to starting the stream — that pause must not kill
+      // the viz loop the stream is about to feed.
+      if (vizOn && !radioPlaying) {
         vizStopLoop();
         vizPost({ type: '343-viz', cmd: 'pause' });
       }
