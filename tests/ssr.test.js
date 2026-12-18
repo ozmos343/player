@@ -47,8 +47,13 @@ test('files lists every track once', async () => {
 test('artists and albums indexes link every page', async () => {
   const artists = [...new Set(tracks.map((t) => renameArtist(t.artist)))];
   const r = await ssr.renderPage('/artists/');
-  for (const a of artists)
-    assert.ok(r.body.includes(`href="/artist/${slugify(a)}/"`), a);
+  for (const a of artists) {
+    // soundcloud display names keep the account slug as page url
+    const sc = tracks.find((t) => renameArtist(t.artist) === a && t.account);
+    const slug = sc ? (sc.account === '888hgc' ? 'hgc' : sc.account)
+      : slugify(a);
+    assert.ok(r.body.includes(`href="/artist/${slug}/"`), a);
+  }
   const albums = await ssr.renderPage('/albums/');
   assert.strictEqual(albums.status, 200);
   assert.ok((albums.body.match(/href="\/album\//g) || []).length >= artists.length);
@@ -226,13 +231,16 @@ test('artist rename 888hgc -> hgc: assemble, search alias (oz dec 17)', async ()
     id, slug: id.replace(':', '-'), title: id, artist,
     source: 'soundcloud', suno_group: null, added: !!added,
     created_at: '2026-01-01T00:00:00Z', duration_ms: 1000,
-    audio_url: 'https://soundcloud.com/888hgc/' + id,
-    permalink_url: 'https://soundcloud.com/888hgc/' + id,
+    audio_url: 'https://soundcloud.com/' + artist + '/' + id,
+    permalink_url: 'https://soundcloud.com/' + artist + '/' + id,
   });
   const out = assemble([mk('sc:seed1', '888hgc')],
     [mk('sc:add1', '888hgc', true), mk('sc:add2', 'morbid', true)]);
+  // morbid renders as the account's actual name (oz dec 18)
   assert.deepStrictEqual(out.map((t) => t.artist).sort(),
-    ['hgc', 'hgc', 'morbid']);
+    ['Morbid', 'hgc', 'hgc']);
+  assert.deepStrictEqual(out.map((t) => t.account).sort(),
+    ['888hgc', '888hgc', 'morbid']);
   // urls untouched
   assert.ok(out[0].permalink_url.includes('/888hgc/'));
   // search: hgc in data-title, 888hgc kept as alias term
@@ -255,4 +263,46 @@ test('artist rename 888hgc -> hgc: assemble, search alias (oz dec 17)', async ()
   assert.match(build, /ARTIST_RENAMES = \{"888hgc": "hgc"\}/);
   assert.match(build, /rename_artist\(e\["artist"\]\)/);
   assert.match(build, /rename_artist\(t\["account"\]\)/);
+});
+
+test('soundcloud display names + art backfill (oz dec 18)', () => {
+  // all soundcloud, oz's own seed accounts and other folks alike:
+  // artist = actual account name (not slug), account = slug,
+  // cover_url present for every track.
+  const sc = tracks.filter((t) => t.source === 'soundcloud');
+  assert.equal(sc.length, 907);
+  assert.ok(sc.every((t) => t.account), 'account slug on every sc track');
+  assert.ok(sc.every((t) => t.cover_url
+    && t.cover_url.includes('/soundcloud/covers/')),
+    'art backfilled for every sc track');
+  const byAccount = Object.fromEntries(
+    [...new Set(sc.map((t) => t.account))].map((a) => [
+      a, sc.find((t) => t.account === a).artist]));
+  assert.equal(byAccount.morbid, 'Morbid');
+  assert.equal(byAccount['0xdade'], 'dade');
+  assert.equal(byAccount['888hgc'], 'hgc');
+  assert.equal(byAccount['an-kal-x-bad'], 'A N . K A L \u00d7 B A D');
+  // manifest agrees with the baked library
+  const manifest = JSON.parse(fs.readFileSync(
+    path.join(ROOT, 'soundcloud-meta.json'), 'utf8'));
+  assert.equal(Object.keys(manifest.tracks).length, 907);
+  assert.equal(Object.keys(manifest.accounts).length, 34);
+  for (const [slug, e] of Object.entries(manifest.accounts)) {
+    assert.equal(byAccount[slug], e.name, slug);
+  }
+  // live pond merge: raw slug entry renders display name + art
+  const raw = {
+    id: 'sc:1816086528', slug: 'sc-1816086528', title: '2',
+    artist: 'morbid', source: 'soundcloud', suno_group: null,
+    added: true, duration_ms: 1000, cover_url: null,
+    audio_url: 'https://example.invalid/x.mp3',
+    permalink_url: 'https://soundcloud.com/morbid/2a-1',
+  };
+  const out = assemble([], [raw]);
+  assert.equal(out[0].artist, 'Morbid');
+  assert.equal(out[0].account, 'morbid');
+  assert.match(out[0].cover_url,
+    /\/soundcloud\/covers\/1816086528\.jpg$/);
+  const li = trackLi(out[0], 'Morbid', true);
+  assert.match(li, /data-title="[^"]*morbid"/, 'slug stays searchable');
 });

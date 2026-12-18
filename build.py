@@ -65,6 +65,11 @@ SUNO_DB = os.path.join(HOME, "workspace/suno/ozmos.db")
 # and a new public track just keeps its placeholder until the fetch
 # script runs again.
 SUNO_COVERS = os.path.join(SRC, "suno-covers.json")
+# soundcloud display names + art: committed cache manifest built by
+# fetch-soundcloud-meta.py (oEmbed author_name + thumbnail, avatar
+# fallback). art files live on the audio host at
+# soundcloud/covers/<sc_id>.jpg. build reads the manifest only.
+SC_META = os.path.join(SRC, "soundcloud-meta.json")
 
 UUID_RE = re.compile(r"\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]\.mp3$")
 
@@ -163,6 +168,36 @@ def load_suno_covers():
         assert e.get("sha256"), f"no sha256 in suno-covers.json for {clip}"
         out[clip] = e["file"]
     return out
+
+
+def load_sc_meta():
+    """soundcloud-meta.json -> (accounts, tracks).
+
+    accounts: slug -> display name. tracks: sc_id -> manifest entry
+    (account, name, art_kind, file, sha256, bytes). a missing
+    manifest fails loudly — display names/art are seed data now,
+    like suno covers. a track absent from the manifest (new /add
+    download, oEmbed failure) falls back to slug artist + whatever
+    cover the pond entry carries; the build prints the count.
+    """
+    if not os.path.exists(SC_META):
+        raise SystemExit(
+            f"soundcloud meta manifest missing: {SC_META} not found "
+            "(run fetch-soundcloud-meta.py)")
+    with open(SC_META) as f:
+        data = json.load(f)
+    accounts = {slug: e["name"] for slug, e in data["accounts"].items()}
+    for sc_id, e in data["tracks"].items():
+        assert e.get("file") == f"soundcloud/covers/{sc_id}.jpg", \
+            f"bad file in soundcloud-meta.json for {sc_id}: {e.get('file')}"
+        assert e.get("sha256"), f"no sha256 in soundcloud-meta.json for {sc_id}"
+        assert e.get("name"), f"no display name in soundcloud-meta.json for {sc_id}"
+    return accounts, data["tracks"]
+
+
+def sc_account_slug(url):
+    parts = [p for p in urllib.parse.urlparse(url or "").path.split("/") if p]
+    return parts[0] if parts else ""
 
 
 def load_yung_innanet():
@@ -382,15 +417,29 @@ if _added_v55:
     _added_excluded = {e["id"] for e in _added_v55}
     added = [e for e in added if e["id"] not in _added_excluded]
 
+sc_accounts, sc_meta = load_sc_meta()
+_sc_missing = [str(t["sc_id"]) for t in music if str(t["sc_id"]) not in sc_meta]
+print(f"soundcloud meta: {len(music) - len(_sc_missing)} of {len(music)} seed tracks "
+      f"have display name + art ({len(sc_accounts)} accounts)")
+if _sc_missing:
+    print(f"warn: {len(_sc_missing)} seed soundcloud track(s) without meta "
+          f"(slug artist, no art): {', '.join(_sc_missing[:10])}"
+          f"{'...' if len(_sc_missing) > 10 else ''}", file=sys.stderr)
+
 tracks = []
 for t in music:
+    _m = sc_meta.get(str(t["sc_id"]))
     tracks.append({
         "id": f"sc:{t['sc_id']}",
         "slug": f"sc-{t['sc_id']}",
         "title": t["title"],
-        "artist": rename_artist(t["account"]),
+        # actual account display name, not the slug (oz dec 18,
+        # 2026); the slug rides along as `account` for playlist
+        # ids / mine-vs-others / search alias.
+        "artist": _m["name"] if _m else rename_artist(t["account"]),
+        "account": t["account"],
         "album": None,
-        "cover_url": None,
+        "cover_url": (f"{AUDIO_HOST}/{_m['file']}" if _m else None),
         "duration_ms": int(t["duration_ms"]),
         "audio_url": t["audio_url"],
         "source": "soundcloud",
@@ -462,13 +511,17 @@ for e in added:
     if dur_s > 10000:  # milliseconds, not seconds
         dur_s = dur_s / 1000.0
     slug_prefix = {"youtube": "yt-", "soundcloud": "sc-", "suno": "suno-", "stems": "stems-"}[e["source"]]
+    _sc = sc_meta.get(e["id"].split(":", 1)[1]) if e["source"] == "soundcloud" else None
+    _account = sc_account_slug(e.get("origin_url")) if e["source"] == "soundcloud" else None
     tracks.append({
         "id": e["id"],
         "slug": slug_prefix + e["id"].split(":", 1)[1],
         "title": e["title"],
-        "artist": rename_artist(e["artist"]),
+        "artist": _sc["name"] if _sc else rename_artist(e["artist"]),
+        **({"account": _account} if _account else {}),
         "album": (e.get("album") or "").strip() or None,
-        "cover_url": e.get("cover_url") or None,
+        "cover_url": (f"{AUDIO_HOST}/{_sc['file']}" if _sc
+                      else e.get("cover_url") or None),
         "duration_ms": int(round(dur_s * 1000)),
         "audio_url": e["audio_url"],
         "source": e["source"],
@@ -654,10 +707,24 @@ with open(os.path.join(SRC, "api/player/_ids.js"), "w") as f:
 # duration_ms/permalink_url/suno_clip_id ride along for the remix
 # route (dec 11, 2026): the bidipoqo job payload carries the song
 # context server-side, resolved from here, never from the client.
-meta = {t["id"]: {"title": t["title"], "artist": t["artist"], "source": t["source"], "cover_url": t.get("cover_url"), "short_id": t["short_id"], "album": t.get("album"), "audio_url": t.get("audio_url"), "duration_ms": t.get("duration_ms"), "permalink_url": t.get("permalink_url"), "suno_clip_id": t.get("suno_clip_id"), "suno_group": t.get("suno_group")} for t in tracks}
+meta = {t["id"]: {"title": t["title"], "artist": t["artist"], "source": t["source"], "cover_url": t.get("cover_url"), "short_id": t["short_id"], "album": t.get("album"), "audio_url": t.get("audio_url"), "duration_ms": t.get("duration_ms"), "permalink_url": t.get("permalink_url"), "suno_clip_id": t.get("suno_clip_id"), "suno_group": t.get("suno_group"), "account": t.get("account")} for t in tracks}
 with open(os.path.join(SRC, "api/player/_meta.js"), "w") as f:
     f.write("// track metadata for the play api (generated from the combined index).\n")
     f.write("module.exports = " + json.dumps(meta) + ";\n")
+
+# _sc-meta.js — soundcloud account slug -> display name + per-track
+# art file, for the ssr live pond merge (api/player/_ssr.js): a
+# pond-added soundcloud track that is not baked yet still renders
+# with the account's real name and backfilled art instead of the
+# slug the pond entry carries.
+with open(os.path.join(SRC, "api/player/_sc-meta.js"), "w") as f:
+    f.write("// soundcloud display names + art (generated from soundcloud-meta.json).\n")
+    f.write("module.exports = " + json.dumps({
+        "accounts": sc_accounts,
+        "tracks": {sc_id: {"account": e["account"], "name": e["name"],
+                           "file": e["file"]}
+                   for sc_id, e in sc_meta.items()},
+    }) + ";\n")
 
 # _tracks.js — the full baked library for the ssr handler
 # (api/player/_ssr.js): seed tracks are truth until the next deploy,
@@ -1481,6 +1548,8 @@ def track_li(t, search_extra, show_artist=False):
     artist = f'<span class="t-artist">{esc(t["artist"])}</span>' if show_artist else ""
     cls = "t has-artist" if show_artist else "t"
     alias = " 888hgc" if t["artist"] == "hgc" else ""
+    if t.get("account") and t["account"] not in alias:
+        alias += " " + t["account"]
     return (
         f'<li data-title="{esc(t["title"].lower())} {esc(search_extra.lower())}{alias}">'
         f'<a class="{cls}" href="/track/{t["slug"]}/" data-id="{esc(t["id"])}" '
@@ -1502,7 +1571,17 @@ artist_names = sorted({t["artist"] for t in tracks})
 artist_slug = {}
 _taken_slugs = set()
 for _a in artist_names:
-    _s = slugify(_a) or "artist"
+    # soundcloud display names keep their account slug as the page
+    # url (/artist/an-kal-x-bad/, not /artist/a-n-k-a-l-b-a-d/) —
+    # urls oz already has keep working. hgc is the exception: its
+    # page moved to /artist/hgc/ with the dec 17 rename.
+    _accounts = {t["account"] for t in tracks
+                 if t["artist"] == _a and t.get("account")}
+    if len(_accounts) == 1:
+        _acct = next(iter(_accounts))
+        _s = "hgc" if _acct == "888hgc" else _acct
+    else:
+        _s = slugify(_a) or "artist"
     _base, _n = _s, 2
     while _s in _taken_slugs:
         _s = f"{_base}-{_n}"

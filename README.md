@@ -11,6 +11,18 @@ web media player for oz's own music. every play tracked, year-end recaps.
   downloads what's missing from the committed suno-covers.json cache
   and uploads it to ec2 — the build reads the manifest only, never
   fetches art itself. a track with no art keeps the placeholder.
+- soundcloud names + art (dec 18, 2026): every soundcloud track —
+  oz's own seed accounts and other folks alike — shows the
+  account's actual display name (Morbid, dade, êrãsêr), not the
+  url slug, and track art is backfilled (account avatar where a
+  track has none, marked in the manifest). fetch-soundcloud-meta.py
+  oEmbeds every track/account into the committed
+  soundcloud-meta.json + soundcloud/covers/&lt;sc_id&gt;.jpg on the
+  audio host; build.py reads the manifest only. the slug rides
+  along as `account` (playlist ids, mine/other-folks, search
+  alias, artist page url). embed-soundcloud-id3.py writes the
+  same name + art into the mp3s' ID3 on ec2, so tag-reading
+  players agree with the library.
 - no videos, no unpublished suno, no drive files, no gemini descriptions
 - a play counts once you've listened for 30 seconds (or heard the whole
   track, for tracks under 30s) — seeking past 30 seconds does not count.

@@ -7,8 +7,10 @@
 // suno legacy = v45-originals group.
 //
 // dedupe (oz dec 16, 2026): groupings overlap by construction --
-// byArtist takes every source and a soundcloud track's artist IS
-// its account slug, so "eraser_pp4l" and "soundcloud ·
+// byArtist takes every source and a soundcloud track's artist was
+// its account slug (display name since dec 18, 2026, slug kept in
+// `account` -- playlist ids and mine/others key on the slug, names
+// show the display name), so "eraser_pp4l" and "soundcloud ·
 // eraser_pp4l" were the same 18 tracks listed twice (34 such
 // pairs, plus sys:suno == sys:artist:ozmos and sys:stems == its
 // artist). the listing keeps the first playlist per identical
@@ -22,13 +24,15 @@ const META = require('./_meta');
 
 // oz's own soundcloud accounts (oz dec 16, 2026): the nov 27
 // sweep's 27 plus err0r500 + its-yung-toast, the two seed
-// accounts the sweep missed -- seed soundcloud is all his,
+// accounts the sweep missed, plus fl0werz (oz dec 18, 2026:
+// missing from the sweep; 0 public tracks at audit, listed so
+// anything that surfaces lands in mine) -- seed soundcloud is his,
 // pond-added soundcloud (morbid, eraser_pp4l, 0xdade, hgc (raw 888hgc),
 // freqyxin) is other folks. explicit list because the `added`
 // flag does not survive into every track shape (daemon/wpf).
 const SC_MINE = new Set((
   'an-kal-x-bad beware-the-microcosm di-sin-terr0r dj-ongakuma ' +
-  'doxcat dustemane err0r500 fleye-skeye frumdust its-yung-toast ' +
+  'doxcat dustemane err0r500 fleye-skeye fl0werz frumdust its-yung-toast ' +
   'killa-vanilla kybalious legion-pb lofi-blowfly m-avrelivs m0ct ' +
   'magick-johnson noko-sageru oof-x-uwu our-lady-of-beats ozmos-dg ' +
   'ozshaman oztex ozzmotik re-percent-sign syzygy-antithesis ' +
@@ -69,16 +73,28 @@ function allSystemPlaylists(tracks) {
     seen.add(id);
     all.push(id);
     const artist = renameArtist(t.artist);
-    if (artist) push(byArtist, artist, id);
+    // soundcloud identity for ids/grouping is the account slug;
+    // pre-backfill shapes without `account` fall back to artist.
+    const rawAccount = t.source === 'soundcloud' ? (t.account || artist) : null;
+    // 888hgc keeps its dec 17 playlist ids (sys:sc:hgc).
+    const account = rawAccount && renameArtist(rawAccount);
+    if (artist) push(byArtist, account || artist, id);
     if (t.source === 'suno') {
       suno.push(id);
       if (t.suno_group === 'v45-originals') legacy.push(id);
       else if (t.suno_group === 'published') published.push(id);
     } else if (t.source === 'soundcloud') {
-      if (artist) push(bySc, artist, id);
-      (SC_MINE.has(artist) ? scMine : scOthers).push(id);
+      if (account) push(bySc, account, id);
+      (SC_MINE.has(rawAccount) ? scMine : scOthers).push(id);
     } else if (t.source === 'yung-innanet') yin.push(id);
     else if (t.source === 'stems') stems.push(id);
+  }
+  const displayName = new Map();
+  for (const [, t] of entriesOf(tracks)) {
+    const artist = renameArtist(t.artist);
+    const key = t.source === 'soundcloud'
+      ? renameArtist(t.account || artist) : artist;
+    if (key && artist && !displayName.has(key)) displayName.set(key, artist);
   }
   const out = [];
   const add = (id, name, list) => {
@@ -101,10 +117,12 @@ function allSystemPlaylists(tracks) {
       [...artistSet].sort().join('\0') !==
         [...bySc.get(name)].sort().join('\0');
     add('sys:sc:' + name,
-      divergent ? 'soundcloud · ' + name : name, bySc.get(name));
+      divergent ? 'soundcloud · ' + (displayName.get(name) || name)
+        : (displayName.get(name) || name), bySc.get(name));
   }
   for (const name of [...byArtist.keys()].sort()) {
-    add('sys:artist:' + name, name, byArtist.get(name));
+    add('sys:artist:' + name, displayName.get(name) || name,
+      byArtist.get(name));
   }
   add('sys:sc-mine', 'soundcloud · mine', scMine);
   add('sys:sc-others', 'soundcloud · other folks', scOthers);

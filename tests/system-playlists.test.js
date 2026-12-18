@@ -125,8 +125,12 @@ test('individual soundcloud playlists plain-named, not buried', () => {
   assert.ok(byName['hgc'], 'hgc playlist by plain name');
   assert.equal(byName['hgc'].id, 'sys:sc:hgc');
   assert.equal(byName['888hgc'], undefined);
-  assert.ok(byName['morbid'], 'morbid playlist by plain name');
-  assert.ok(byName['eraser_pp4l']);
+  // display names since dec 18: Morbid / êrãsêr, ids keep slugs
+  assert.ok(byName['Morbid'], 'Morbid playlist by display name');
+  assert.equal(byName['Morbid'].id, 'sys:sc:morbid');
+  assert.equal(byName['morbid'], undefined);
+  assert.ok(byName['êrãsêr'], 'eraser display name');
+  assert.equal(byName['êrãsêr'].id, 'sys:sc:eraser_pp4l');
   assert.equal(byName['soundcloud · 888hgc'], undefined);
   assert.equal(byName['soundcloud · hgc'], undefined);
   assert.ok(byName['soundcloud · mine']);
@@ -155,4 +159,27 @@ test('individual soundcloud playlists plain-named, not buried', () => {
   assert.deepEqual(
     findSystemPlaylist('sys:artist:888hgc', raw).tracks,
     ['sc:1', 'sc:2', 'yt:1']);
+});
+
+test('display-name tracks: ids + mine/others key on account slug', () => {
+  // oz dec 18, 2026: artist is the actual account name; the slug
+  // in `account` keeps playlist ids and aggregates stable.
+  const live = [
+    { id: 'sc:1', source: 'soundcloud', artist: 'Morbid', account: 'morbid' },
+    { id: 'sc:2', source: 'soundcloud', artist: 'A N . K A L \u00d7 B A D', account: 'an-kal-x-bad' },
+    { id: 'sc:3', source: 'soundcloud', artist: 'hgc', account: '888hgc' },
+  ];
+  const lists = systemPlaylists(live);
+  const byId = Object.fromEntries(lists.map((p) => [p.id, p]));
+  assert.equal(byId['sys:sc:morbid'].name, 'Morbid');
+  assert.equal(byId['sys:sc:an-kal-x-bad'].name, 'A N . K A L \u00d7 B A D');
+  assert.ok(byId['sys:sc:hgc'], 'hgc ids kept');
+  // aggregates dedupe against identical individual sets in the
+  // listing; ids resolve as aliases.
+  assert.deepEqual(
+    findSystemPlaylist('sys:sc-mine', live).tracks, ['sc:2']);
+  assert.deepEqual(
+    findSystemPlaylist('sys:sc-others', live).tracks.sort(),
+    ['sc:1', 'sc:3']);
+  assert.equal(findSystemPlaylist('sys:artist:morbid', live).name, 'Morbid');
 });
