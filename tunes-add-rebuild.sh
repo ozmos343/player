@@ -15,7 +15,11 @@
 # https://tunes.casuconsulto.click/.deploy-token (exit 7 = unverified).
 # content-ingest note: player data.json still ships inside the vercel
 # artifact (ingest canonical cutover not done), so this rides the
-# driver's prod channel, not driver/ingest.py.
+# driver's deploy channels, not driver/ingest.py. the channel follows
+# the canonical switch (dec 18 2026: tunes sat in preview while this
+# script hardcoded prod, so the driver refused every rebuild as
+# wrong-target and the library went stale) — read the public switch
+# mode and deploy to whichever surface canonical actually serves.
 #
 # failure visibility: consecutive failures are counted in
 # .add-rebuild-failures; the cron body reports to the main chat once the
@@ -62,9 +66,16 @@ if ! python3 build.py >> "$LOG" 2>&1; then
   note_failure "build.py failed"
   exit 1
 fi
-if ! python3 "$DRIVER" player \
+MODE="$(curl -s --max-time 15 https://api.casuconsulto.click/budget/switch/tunes/mode \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin).get("mode",""))' 2>/dev/null)"
+case "$MODE" in
+  prod|preview) CHANNEL="$MODE" ;;
+  *) note_failure "could not read canonical switch mode (got '${MODE:-empty}'); refusing to guess a deploy channel"; exit 1 ;;
+esac
+log "canonical tunes switch mode: $MODE; deploying via $CHANNEL channel"
+if ! python3 "$DRIVER" player --channel "$CHANNEL" \
       --what "la.playa library rebuild: pond downloads changed library.json (hash ${HASH:0:12})" \
-      --why-prod "scheduled content ingest; library freshness depends on this cron" \
+      --why-prod "scheduled content ingest to the canonical ($CHANNEL) surface; library freshness depends on this cron" \
       --verified "build.py succeeded in tunes-add-rebuild.sh; driver token verification decides success" \
       --requester "tunes-add-rebuild-cron" >> "$LOG" 2>&1; then
   note_failure "driver deploy failed (see log tail)"
