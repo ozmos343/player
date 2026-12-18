@@ -842,3 +842,20 @@ test('mcp + oz paths unchanged beside tcpbot key', async () => {
     && c.requested_by === undefined),
   'via/requested_by only ever minted by the tcpbot key');
 });
+
+test('local proposal: ssh kind accepted, unknown kind refused', async () => {
+  seed();
+  process.env.PLAYER_COMMAND_KEY = 'ck';
+  const h = { authorization: 'Bearer ck' };
+  const base = { cmd: '__local_proposal', id: 'p1', title: 't',
+    scope_summary: 's', approve_url: 'https://example.test/' };
+  assert.strictEqual((await post(
+    { ...base, proposal_kind: 'ssh' }, h)).statusCode, 200,
+  'ssh proposal queued for the deck');
+  assert.strictEqual((await post(
+    { ...base, id: 'p2', proposal_kind: 'bogus' }, h)).statusCode, 400,
+  'unknown proposal kind refused');
+  const body = (await get({ oztoken: OZ_TOKEN })).parsed();
+  assert.strictEqual(body.cmds.length, 1);
+  assert.strictEqual(body.cmds[0].args.proposal_kind, 'ssh');
+});

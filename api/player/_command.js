@@ -460,7 +460,7 @@ function validLocalProposal(body) {
   }
   if (!/^https:\/\//.test(out.approve_url)) return null;
   const kind = body.proposal_kind === undefined ? 'grant' : body.proposal_kind;
-  if (!['grant','update','exec'].includes(kind)) return null;
+  if (!['grant','update','exec','ssh'].includes(kind)) return null;
   out.proposal_kind = kind;
   if (body.expires_at !== undefined && body.expires_at !== null) {
     if (typeof body.expires_at !== 'string' || isNaN(Date.parse(body.expires_at))) return null;
