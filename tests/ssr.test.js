@@ -149,6 +149,26 @@ test('live added transform + merge: new download appears, seed dedupes', () => {
   assert.strictEqual(yt[0].id, 'yt:TESTVIDEO01'); // newest first
 });
 
+test('same title, distinct suno clip ids: both survive merge (oz dec 18)', () => {
+  // "on the m00n" exists twice: seed clip 981050a6... (ozmos,
+  // 242.4s) and pond-added clip 8248d9a4... (ożmøs, 245s, via
+  // suno.com/s/uWtR4eT6J2Mw2zoo). dedupe is by clip id, never
+  // title — a same-title distinct clip is a distinct track.
+  const mk = (id, artist, added) => ({
+    id, slug: id.replace(':', '-'), title: 'on the m00n', artist,
+    source: 'suno', suno_group: added ? null : 'published',
+    added: !!added, created_at: '2026-01-01T00:00:00Z',
+    duration_ms: 1000, audio_url: 'https://example.invalid/x.mp3',
+  });
+  const out = assemble(
+    [mk('suno:981050a6-5a60-4a3f-9f2b-e8e70fd60a7b', 'ozmos')],
+    [mk('suno:8248d9a4-0013-46dc-a96f-3a462e35ea88', 'ożmøs', true)]);
+  assert.deepStrictEqual(out.map((t) => t.id).sort(), [
+    'suno:8248d9a4-0013-46dc-a96f-3a462e35ea88',
+    'suno:981050a6-5a60-4a3f-9f2b-e8e70fd60a7b',
+  ]);
+});
+
 test('vercel.json rewrites ssr urls to the router', () => {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
   const bySource = Object.fromEntries(
