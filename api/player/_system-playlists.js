@@ -24,15 +24,13 @@ const META = require('./_meta');
 
 // oz's own soundcloud accounts (oz dec 16, 2026): the nov 27
 // sweep's 27 plus err0r500 + its-yung-toast, the two seed
-// accounts the sweep missed, plus fl0werz (oz dec 18, 2026:
-// missing from the sweep; 0 public tracks at audit, listed so
-// anything that surfaces lands in mine) -- seed soundcloud is his,
+// accounts the sweep missed -- seed soundcloud is all his,
 // pond-added soundcloud (morbid, eraser_pp4l, 0xdade, hgc (raw 888hgc),
 // freqyxin) is other folks. explicit list because the `added`
 // flag does not survive into every track shape (daemon/wpf).
 const SC_MINE = new Set((
   'an-kal-x-bad beware-the-microcosm di-sin-terr0r dj-ongakuma ' +
-  'doxcat dustemane err0r500 fleye-skeye fl0werz frumdust its-yung-toast ' +
+  'doxcat dustemane err0r500 fleye-skeye frumdust its-yung-toast ' +
   'killa-vanilla kybalious legion-pb lofi-blowfly m-avrelivs m0ct ' +
   'magick-johnson noko-sageru oof-x-uwu our-lady-of-beats ozmos-dg ' +
   'ozshaman oztex ozzmotik re-percent-sign syzygy-antithesis ' +
