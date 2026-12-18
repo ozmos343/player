@@ -36,17 +36,20 @@ const SC_MINE = new Set((
   'ozshaman oztex ozzmotik re-percent-sign syzygy-antithesis ' +
   'trxsmxgistus user-419089251 wachteck').split(' '));
 
-// display artist rename (oz dec 17, 2026): raw tracks may still
-// say 888hgc (baked _meta / live pond); the playlist is named
-// hgc, id sys:sc:hgc / sys:artist:hgc. legacy ids resolve as
-// aliases in findSystemPlaylist.
-const ARTIST_RENAMES = { '888hgc': 'hgc' };
+// display artist renames: 888hgc shows as hgc (oz dec 17, 2026),
+// ozmos as ożmøs (oz dec 18, 2026 — canonical ożmøs, ozmos the
+// search alias). raw tracks may still carry the old name (baked
+// _meta / live pond); playlists take the canonical name/id
+// (sys:sc:hgc / sys:artist:hgc, sys:artist:ożmøs). legacy ids
+// resolve as aliases in findSystemPlaylist.
+const ARTIST_RENAMES = { '888hgc': 'hgc', 'ozmos': 'ożmøs' };
 function renameArtist(name) {
   return ARTIST_RENAMES[name] || name;
 }
 const LEGACY_PLAYLIST_IDS = {
   'sys:sc:888hgc': 'sys:sc:hgc',
   'sys:artist:888hgc': 'sys:artist:hgc',
+  'sys:artist:ozmos': 'sys:artist:ożmøs',
 };
 
 function entriesOf(tracks) {

@@ -14,7 +14,8 @@ const ROOT = path.join(__dirname, '..');
 const ssr = require(path.join(ROOT, 'api/player/_ssr'));
 const tracks = require(path.join(ROOT, 'api/player/_tracks'));
 const { esc, dur, slugify, shortIdFor, uuidAliasFor, transformAdded,
-  assemble, trackLi, renameArtist } = ssr._internals;
+  assemble, buildIndexes, trackLi, renameArtist, searchAlias } =
+  ssr._internals;
 
 const sample = tracks.find((t) => t.lyrics) || tracks[0];
 
@@ -48,9 +49,11 @@ test('artists and albums indexes link every page', async () => {
   const artists = [...new Set(tracks.map((t) => renameArtist(t.artist)))];
   const r = await ssr.renderPage('/artists/');
   for (const a of artists) {
-    // soundcloud display names keep the account slug as page url
+    // soundcloud display names keep the account slug as page url;
+    // ożmøs keeps /artist/ozmos/ (slugify would drop the ø)
     const sc = tracks.find((t) => renameArtist(t.artist) === a && t.account);
-    const slug = sc ? (sc.account === '888hgc' ? 'hgc' : sc.account)
+    const slug = a === 'ożmøs' ? 'ozmos'
+      : sc ? (sc.account === '888hgc' ? 'hgc' : sc.account)
       : slugify(a);
     assert.ok(r.body.includes(`href="/artist/${slug}/"`), a);
   }
@@ -61,13 +64,14 @@ test('artists and albums indexes link every page', async () => {
 
 test('artist and album pages carry their rows', async () => {
   const a = renameArtist(sample.artist);
-  const r = await ssr.renderPage('/artist/' + slugify(a) + '/');
+  const aSlug = a === 'ożmøs' ? 'ozmos' : slugify(a);
+  const r = await ssr.renderPage('/artist/' + aSlug + '/');
   assert.strictEqual(r.status, 200);
   assert.ok(r.body.includes(`<title>${esc(a)} | la.playa</title>`));
   const mine = tracks.filter((t) => renameArtist(t.artist) === a).length;
   assert.strictEqual((r.body.match(/data-id="/g) || []).length, mine);
   const alb = (sample.album || 'Unknown Album');
-  const albumSlug = slugify(a + ' - ' + alb);
+  const albumSlug = slugify((a === 'ożmøs' ? 'ozmos' : a) + ' - ' + alb);
   const ra = await ssr.renderPage('/album/' + albumSlug + '/');
   assert.strictEqual(ra.status, 200, albumSlug);
   assert.ok(ra.body.includes(`<h1>${esc(alb)}</h1>`));
@@ -167,6 +171,10 @@ test('same title, distinct suno clip ids: both survive merge (oz dec 18)', () =>
     'suno:8248d9a4-0013-46dc-a96f-3a462e35ea88',
     'suno:981050a6-5a60-4a3f-9f2b-e8e70fd60a7b',
   ]);
+  // and the artist split heals: seed ozmos + added ożmøs are one
+  // artist, canonical ożmøs (oz dec 18, 2026)
+  assert.deepStrictEqual(out.map((t) => t.artist),
+    ['ożmøs', 'ożmøs']);
 });
 
 test('vercel.json rewrites ssr urls to the router', () => {
@@ -280,9 +288,51 @@ test('artist rename 888hgc -> hgc: assemble, search alias (oz dec 17)', async ()
   }
   // build.py carries the same rename map
   const build = fs.readFileSync(path.join(ROOT, 'build.py'), 'utf8');
-  assert.match(build, /ARTIST_RENAMES = \{"888hgc": "hgc"\}/);
+  assert.match(build,
+    /ARTIST_RENAMES = \{"888hgc": "hgc", "ozmos": "ożmøs"\}/);
   assert.match(build, /rename_artist\(e\["artist"\]\)/);
   assert.match(build, /rename_artist\(t\["account"\]\)/);
+});
+
+test('artist rename ozmos -> ożmøs: merge, alias, slug (oz dec 18)', async () => {
+  assert.strictEqual(renameArtist('ozmos'), 'ożmøs');
+  assert.strictEqual(renameArtist('ożmøs'), 'ożmøs');
+  assert.strictEqual(searchAlias('ożmøs'), ' ozmos');
+  const mk = (id, artist, added) => ({
+    id, slug: id.replace(':', '-'), title: 'on the m00n', artist,
+    source: 'suno', suno_group: added ? null : 'published',
+    added: !!added, created_at: '2026-01-01T00:00:00Z',
+    duration_ms: 1000, audio_url: 'https://example.invalid/x.mp3',
+  });
+  const out = assemble(
+    [mk('suno:981050a6-5a60-4a3f-9f2b-e8e70fd60a7b', 'ozmos')],
+    [mk('suno:8248d9a4-0013-46dc-a96f-3a462e35ea88', 'ożmøs', true)]);
+  assert.deepStrictEqual([...new Set(out.map((t) => t.artist))],
+    ['ożmøs'], 'one merged artist');
+  // search: canonical in data-title, ozmos kept as alias term
+  const li = trackLi(out[0], out[0].artist + ' suno', true);
+  assert.match(li, /data-title="[^"]*ożmøs suno ozmos"/);
+  assert.match(li, /data-artist="ożmøs"/);
+  assert.ok(!li.includes('>ozmos<'));
+  // artist page keeps the legacy /artist/ozmos/ url; album slug too
+  const lib = buildIndexes(out);
+  assert.strictEqual(lib.artistSlug.get('ożmøs'), 'ozmos');
+  assert.strictEqual(lib.artistBySlug.get('ozmos'), 'ożmøs');
+  assert.strictEqual(lib.albumKeys[0].slug, 'ozmos-unknown-album');
+  // baked library: no ozmos artist split anywhere it renders
+  const idx = await ssr.renderPage('/');
+  assert.ok(!idx.body.includes('data-artist="ozmos"'));
+  assert.ok(idx.body.includes('data-artist="ożmøs"'));
+  const page = await ssr.renderPage('/artist/ozmos/');
+  assert.strictEqual(page.status, 200);
+  assert.ok(page.body.includes('<title>ożmøs | la.playa</title>'));
+  const artists = await ssr.renderPage('/artists/');
+  assert.ok(artists.body.includes('href="/artist/ozmos/">ożmøs</a>'));
+  assert.ok(!artists.body.includes('>ozmos</a>'));
+  const data = JSON.parse((await ssr.renderPage('/data.json')).body);
+  assert.ok(!data.some((t) => t.artist === 'ozmos'),
+    'data.json carries no ozmos artist');
+  assert.ok(data.some((t) => t.artist === 'ożmøs'));
 });
 
 test('soundcloud display names + art backfill (oz dec 18)', () => {

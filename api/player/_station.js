@@ -113,8 +113,10 @@ function cleanTrack(input) {
   return {
     track_id: id,
     title: clean(input.title, meta.title) || id,
-    // display rename (oz dec 17): 888hgc announces/shows as hgc
-    artist: artist === '888hgc' ? 'hgc' : artist,
+    // display renames: 888hgc announces/shows as hgc (oz dec 17),
+    // ozmos as ożmøs (oz dec 18, canonical display name)
+    artist: artist === '888hgc' ? 'hgc'
+      : artist === 'ozmos' ? 'ożmøs' : artist,
     duration_s: clamp(input.duration_s || input.duration
       || (meta.duration_ms ? meta.duration_ms / 1000 : 0), 0, 86400, 0),
   };

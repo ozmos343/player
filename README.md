@@ -157,7 +157,8 @@ happened. stage 2 (Dec 11, 2026): service worker app shell — /sw.js
 precaches the shell code (cache-first, versioned by a hash of the code,
 so library-only cron rebuilds don't churn it), navigations are
 network-first with last-visited fallback + /offline.html for unvisited
-routes, data.json is stale-while-revalidate, cover art and fonts
+routes, data.json is network-first with a 2s stale escape (dec 18
+2026; SWR left the registry one load behind ingests), cover art and fonts
 cache-first capped, theme selector stale-while-revalidate. /api/* and
 the 343 iframe are never intercepted. stage 3 (Dec 11, 2026):
 explicit per-track/playlist/artist/album downloads (context menu,

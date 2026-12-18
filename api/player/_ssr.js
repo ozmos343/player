@@ -144,17 +144,22 @@ function isV55Remaster(title, v45Titles) {
   return !!m && v45Titles.has(m[1].normalize('NFKC').trim().toLowerCase());
 }
 
-// display artist renames (oz dec 17, 2026): 888hgc shows as hgc
-// everywhere web. build.py renames at bake time; this covers the
-// live pond merge (raw added entries) and any baked snapshot
-// from before the rename. urls untouched; 888hgc stays a search
-// alias in trackLi / artist-row data-title.
-const ARTIST_RENAMES = { '888hgc': 'hgc' };
+// display artist renames: 888hgc shows as hgc (oz dec 17, 2026);
+// ozmos shows as ożmøs (oz dec 18, 2026 — new suno clip arrived
+// as ożmøs, split the artist 576/1; ożmøs canonical, ozmos the
+// search alias). everywhere web. build.py renames at bake time;
+// this covers the live pond merge (raw added entries) and any
+// baked snapshot from before the rename. urls untouched; the
+// old name stays a search alias in trackLi / artist-row
+// data-title.
+const ARTIST_RENAMES = { '888hgc': 'hgc', 'ozmos': 'ożmøs' };
+// canonical display name -> pre-rename name, kept searchable.
+const SEARCH_ALIASES = { 'hgc': '888hgc', 'ożmøs': 'ozmos' };
 function renameArtist(name) {
   return ARTIST_RENAMES[name] || name;
 }
 function searchAlias(artist, account) {
-  let alias = artist === 'hgc' ? ' 888hgc' : '';
+  let alias = SEARCH_ALIASES[artist] ? ' ' + SEARCH_ALIASES[artist] : '';
   if (account && !alias.includes(account)) alias += ' ' + account;
   return alias;
 }
@@ -229,6 +234,8 @@ function buildIndexes(tracks) {
   }
   const artistNames = [...new Set(tracks.map((t) => t.artist))].sort(cmpStr);
   const artistSlug = new Map(artistNames.map((a) => {
+    // ożmøs keeps /artist/ozmos/ (slugify drops ø -> "ozms").
+    if (a === 'ożmøs') return [a, 'ozmos'];
     // soundcloud display names keep the account slug as page url
     // (hgc excepted, dec 17 rename); mirrors build.py.
     const accounts = [...new Set(tracks
@@ -255,7 +262,9 @@ function buildIndexes(tracks) {
   const usedSlugs = new Set();
   const albumBySlug = new Map();
   for (const rec of albumKeys) {
-    const base = slugify(rec.artist + ' - ' + rec.album);
+    // ożmøs albums keep their ozmos-… slugs (see artist slug).
+    const base = slugify((rec.artist === 'ożmøs' ? 'ozmos' : rec.artist)
+      + ' - ' + rec.album);
     let slug = base, n = 2;
     while (usedSlugs.has(slug)) { slug = base + '-' + n; n += 1; }
     usedSlugs.add(slug);
@@ -721,4 +730,5 @@ module.exports = async (req, res) => {
 module.exports.renderPage = renderPage;
 module.exports.getLibrary = getLibrary;
 module.exports._internals = { esc, dur, slugify, shortIdFor, uuidAliasFor,
-  transformAdded, assemble, buildIndexes, trackLi, renameArtist };
+  transformAdded, assemble, buildIndexes, trackLi, renameArtist,
+  searchAlias };

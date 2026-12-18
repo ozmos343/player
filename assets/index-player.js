@@ -2768,13 +2768,21 @@
       .catch(function () { /* offline/stale: registry unchanged */ });
     return freshRegistryPromise;
   }
+  // pre-rename artist names stay searchable (mirrors build.py /
+  // _ssr.js SEARCH_ALIASES): hgc <- 888hgc (dec 17), ożmøs <-
+  // ozmos (dec 18, ożmøs canonical).
+  function searchAliasFor(artist) {
+    if (artist === 'hgc') return ' 888hgc';
+    if (artist === 'ożmøs') return ' ozmos';
+    return '';
+  }
   // one track row, as the static pages render it — same classes and
   // data attributes, so the delegated list wiring and the registry
   // treat it exactly like a build-time row.
   function playlistTrackRow(t) {
     var li = document.createElement('li');
     li.setAttribute('data-title', ((t.title || '') + ' ' + (t.artist || '') +
-      (t.artist === 'hgc' ? ' 888hgc' : '')).toLowerCase());
+      searchAliasFor(t.artist)).toLowerCase());
     var a = document.createElement('a');
     a.className = 't has-artist';
     a.href = t.href;
@@ -3402,7 +3410,8 @@
     var li = a.closest('li');
     if (li) {
       li.setAttribute('data-title',
-        (t.title + ' ' + t.artist + ' ' + (t.album || '')).toLowerCase());
+        (t.title + ' ' + t.artist + searchAliasFor(t.artist) + ' ' +
+          (t.album || '')).toLowerCase());
     }
   }
   // artist membership on the index lives in li.artist-row sections

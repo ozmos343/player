@@ -78,15 +78,28 @@ def esc(s):
     return html.escape(str(s), quote=True)
 
 
-# display artist renames (oz dec 17, 2026): 888hgc shows as hgc
-# everywhere web — seed + added tracks alike. permalink/origin/
-# audio urls are untouched (they still name the real account);
-# the old name stays a search alias in track_li data-title.
-ARTIST_RENAMES = {"888hgc": "hgc"}
+# display artist renames: 888hgc shows as hgc (oz dec 17, 2026);
+# ozmos shows as ożmøs (oz dec 18, 2026 — the new suno clip
+# arrived as ożmøs and split the artist 576/1; ożmøs is canonical,
+# ozmos the search alias). everywhere web — seed + added tracks
+# alike. permalink/origin/audio urls are untouched (they still
+# name the real account); the old name stays a search alias in
+# track_li data-title.
+ARTIST_RENAMES = {"888hgc": "hgc", "ozmos": "ożmøs"}
+# canonical display name -> pre-rename name, kept searchable.
+SEARCH_ALIASES = {"hgc": "888hgc", "ożmøs": "ozmos"}
 
 
 def rename_artist(name):
     return ARTIST_RENAMES.get(name, name)
+
+
+def search_alias(artist, account=None):
+    alias = SEARCH_ALIASES.get(artist, "")
+    alias = f" {alias}" if alias else ""
+    if account and account not in alias:
+        alias += " " + account
+    return alias
 
 
 def dur(ms):
@@ -470,7 +483,7 @@ for s in suno_pub:
         "id": f"suno:{clip}",
         "slug": f"suno-{clip}",
         "title": s["title"],
-        "artist": "ozmos",
+        "artist": rename_artist("ozmos"),
         "album": None,
         "cover_url": (f"{AUDIO_HOST}/{suno_covers[clip]}" if clip in suno_covers else None),
         "duration_ms": int(round(float(s["duration"]) * 1000)),
@@ -1547,9 +1560,7 @@ def track_li(t, search_extra, show_artist=False):
     on_suno = '<span class="on-suno" title="also on suno">on suno</span>' if t.get("suno_clip_id") else ""
     artist = f'<span class="t-artist">{esc(t["artist"])}</span>' if show_artist else ""
     cls = "t has-artist" if show_artist else "t"
-    alias = " 888hgc" if t["artist"] == "hgc" else ""
-    if t.get("account") and t["account"] not in alias:
-        alias += " " + t["account"]
+    alias = search_alias(t["artist"], t.get("account"))
     return (
         f'<li data-title="{esc(t["title"].lower())} {esc(search_extra.lower())}{alias}">'
         f'<a class="{cls}" href="/track/{t["slug"]}/" data-id="{esc(t["id"])}" '
@@ -1562,8 +1573,8 @@ def track_li(t, search_extra, show_artist=False):
 
 
 # artists: one page per artist — soundcloud accounts, soundcloud /
-# youtube / suno uploaders from /add, plus ozmos as one artist for the
-# seed suno tracks (artist "ozmos"). keyed by artist name across ALL
+# youtube / suno uploaders from /add, plus ożmøs as one artist for the
+# seed suno tracks. keyed by artist name across ALL
 # tracks: the old filter (source != "suno") dropped added suno tracks
 # entirely, so a real artist who only arrives via a suno download got
 # no page at all. slugs must be unique.
@@ -1574,10 +1585,13 @@ for _a in artist_names:
     # soundcloud display names keep their account slug as the page
     # url (/artist/an-kal-x-bad/, not /artist/a-n-k-a-l-b-a-d/) —
     # urls oz already has keep working. hgc is the exception: its
-    # page moved to /artist/hgc/ with the dec 17 rename.
+    # page moved to /artist/hgc/ with the dec 17 rename. ożmøs
+    # keeps /artist/ozmos/ (slugify would drop the ø -> "ozms").
     _accounts = {t["account"] for t in tracks
                  if t["artist"] == _a and t.get("account")}
-    if len(_accounts) == 1:
+    if _a == "ożmøs":
+        _s = "ozmos"
+    elif len(_accounts) == 1:
         _acct = next(iter(_accounts))
         _s = "hgc" if _acct == "888hgc" else _acct
     else:
@@ -1589,7 +1603,7 @@ for _a in artist_names:
     _taken_slugs.add(_s)
     artist_slug[_a] = _s
 
-# every artist's tracks, in data.json order — for ozmos that is the
+# every artist's tracks, in data.json order — for ożmøs that is the
 # seed groups in order (v45 originals, then published), since the
 # combined list is ordered that way.
 artist_tracks = {}
@@ -1613,7 +1627,8 @@ for t in tracks:
 album_keys = sorted(albums.keys(), key=lambda k: (k[0].lower(), k[1].lower()))
 album_slug = {}
 for a, alb in album_keys:
-    base = slugify(a + " - " + alb)
+    # ożmøs albums keep their ozmos-… slugs (see artist slug above)
+    base = slugify(("ozmos" if a == "ożmøs" else a) + " - " + alb)
     slug = base
     n = 2
     while slug in album_slug.values():
@@ -2261,13 +2276,15 @@ if os.path.exists(_index):
 # 1. BUILD_ID hashes the shell CODE (css/js/manifest/offline page/sw
 #    template), not data.json. a data-only rebuild must not churn the
 #    SW or re-precache the shell; library freshness rides the
-#    network-first pages cache + stale-while-revalidate data cache.
+#    network-first pages cache + network-first data cache.
 # 2. navigations are network-first with cache fallback, not
 #    cache-first: online always gets the fresh shell (never a stale
 #    shell against a new api), offline gets the last visited copy.
-# data.json (3.3 MB) is seeded into its stable cache at install
-# (best-effort) and revalidated SWR — it is not in the versioned shell
-# cache, so a code deploy never re-downloads it. fonts total 37 MB:
+# data.json (4+ MB) is seeded into its stable cache at install
+# (best-effort) and served network-first with a stale escape
+# (dec 18 2026; SWR left the registry one load behind ingests) —
+# it is not in the versioned shell cache, so a code deploy never
+# re-downloads it. fonts total 37 MB:
 # only gohufont (the default) is seeded; other families runtime-cache
 # on first use, capped. stage 3 adds laplaya-audio-v1 (explicit
 # downloads) — the activate cleanup already preserves that name.
@@ -2366,13 +2383,16 @@ SW_TEMPLATE = r"""// la.playa service worker — offline app shell (stage 2, Dec
 // - shell code (precached css/js/icons): cache-first from the
 //   versioned shell cache. BUILD_ID is a hash of the shell code, so
 //   library-only rebuilds (the 15-min cron) don't churn the worker.
-// - /data.json: stale-while-revalidate from a stable cache.
-//   /data.json?fresh=1 is the skew escape hatch: network-first,
-//   stored back under the canonical key, cached copy only if the
-//   network fails. navigations are network-first, so after a cron
-//   rebuild the html can name a just-added artist while the SWR
-//   registry still predates it (expand -> "no tracks here", dec 11
-//   2026); the client retries once through ?fresh=1 on a miss.
+// - /data.json: network-first with a stale escape (oz dec 18
+//   2026): the network copy wins when it answers within
+//   DATA_TIMEOUT_MS, a slow network serves the cached copy and
+//   still refreshes it in the background, offline serves cache.
+//   plain SWR left the registry one load behind every ingest —
+//   html is network-first, so a just-added track showed in rows
+//   but not in search/playlists/expansion until the next load
+//   (the ?fresh=1 retry only fires on an expand/track miss).
+//   /data.json?fresh=1 stays network-first with no timeout,
+//   stored back under the canonical key.
 // - cover art (audio origin, images only): cache-first, capped.
 // - fonts: cache-first, capped; only gohufont is seeded (37 MB total
 //   across families — the rest cache on first use).
@@ -2554,9 +2574,51 @@ function staleWhileRevalidate(request, cacheName, event) {
   });
 }
 
-// /data.json?fresh=1 — see header. network-first; the fresh copy is
-// stored under the canonical /data.json key so later SWR reads are
-// current too. offline, the cached copy answers (no worse than SWR).
+// /data.json — see header. network-first, stale escape after
+// DATA_TIMEOUT_MS; the network copy is stored under the canonical
+// key either way, so a slow load still leaves the cache current
+// for the next one. no cache + network failure rejects, exactly
+// like a plain fetch would.
+var DATA_TIMEOUT_MS = 2000;
+function dataNetworkFirst(request, event) {
+  var network = fetch('/data.json', { cache: 'no-store' })
+    .then(function (response) {
+      if (response && response.ok) {
+        var copy = response.clone();
+        caches.open(DATA_CACHE).then(function (cache) {
+          return cache.put('/data.json', copy);
+        }).catch(function () { return null; });
+      }
+      return response;
+    });
+  event.waitUntil(network.catch(function () { return null; }));
+  return caches.open(DATA_CACHE).then(function (cache) {
+    return cache.match('/data.json');
+  }).then(function (cached) {
+    if (!cached) return network;
+    return new Promise(function (resolve) {
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (!settled) { settled = true; resolve(cached); }
+      }, DATA_TIMEOUT_MS);
+      network.then(function (response) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(response && response.ok ? response : cached);
+      }, function () {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(cached);
+      });
+    });
+  });
+}
+
+// /data.json?fresh=1 — see header. network-first, no timeout; the
+// fresh copy is stored under the canonical /data.json key so later
+// reads are current too. offline, the cached copy answers.
 function freshData(request) {
   return fetch('/data.json', { cache: 'no-store' }).then(function (response) {
     if (response && response.ok) {
@@ -2678,7 +2740,7 @@ self.addEventListener('fetch', function (event) {
     if (url.searchParams.get('fresh') === '1') {
       event.respondWith(freshData(request));
     } else {
-      event.respondWith(staleWhileRevalidate(request, DATA_CACHE, event));
+      event.respondWith(dataNetworkFirst(request, event));
     }
     return;
   }

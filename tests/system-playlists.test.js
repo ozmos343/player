@@ -49,12 +49,17 @@ test('live tracks override baked snapshot (post-build ingests count)', () => {
   assert.equal(byId['sys:sc-others'], undefined);
   assert.deepEqual(
     findSystemPlaylist('sys:sc-others', live).tracks, ['sc:new']);
-  // suno == suno-legacy == artist:ozmos here (one track): listed
-  // once as sys:suno, the rest resolve as aliases.
+  // suno == suno-legacy == artist:ożmøs here (one track, raw
+  // artist ozmos renamed): listed once as sys:suno, the rest
+  // resolve as aliases — including legacy sys:artist:ozmos.
   assert.deepEqual(byId['sys:suno'], ['suno:old']);
   assert.equal(byId['sys:suno-legacy'], undefined);
   assert.deepEqual(
     findSystemPlaylist('sys:suno-legacy', live).tracks, ['suno:old']);
+  assert.equal(findSystemPlaylist('sys:artist:ozmos', live).id,
+    'sys:artist:ożmøs');
+  assert.equal(findSystemPlaylist('sys:artist:ożmøs', live).name,
+    'ożmøs');
   assert.equal(byId['sys:all'].length, 8, 'duplicates counted once');
   assert.equal(findSystemPlaylist('sys:stems', live).tracks.length, 6);
 });
@@ -182,4 +187,36 @@ test('display-name tracks: ids + mine/others key on account slug', () => {
     findSystemPlaylist('sys:sc-others', live).tracks.sort(),
     ['sc:1', 'sc:3']);
   assert.equal(findSystemPlaylist('sys:artist:morbid', live).name, 'Morbid');
+});
+
+test('ozmos -> ożmøs: one artist playlist, legacy id resolves (oz dec 18)', () => {
+  // raw split (seed ozmos + pond-added ożmøs, "on the m00n" twice)
+  // merges into the canonical sys:artist:ożmøs; sys:artist:ozmos
+  // stays a resolving legacy alias for saved queues/artist clicks.
+  const raw = [
+    { id: 'suno:981050a6-5a60-4a3f-9f2b-e8e70fd60a7b',
+      source: 'suno', artist: 'ozmos', suno_group: 'published' },
+    { id: 'suno:8248d9a4-0013-46dc-a96f-3a462e35ea88',
+      source: 'suno', artist: 'ożmøs' },
+    { id: 'sc:9', source: 'soundcloud', artist: 'morbid' },
+  ];
+  const lists = systemPlaylists(raw);
+  assert.ok(!lists.some((p) => p.name === 'ozmos'
+    || p.id === 'sys:artist:ozmos'), 'no ozmos playlist listing');
+  const merged = findSystemPlaylist('sys:artist:ożmøs', raw);
+  assert.equal(merged.name, 'ożmøs');
+  assert.deepEqual(merged.tracks, [
+    'suno:981050a6-5a60-4a3f-9f2b-e8e70fd60a7b',
+    'suno:8248d9a4-0013-46dc-a96f-3a462e35ea88',
+  ]);
+  assert.deepEqual(
+    findSystemPlaylist('sys:artist:ozmos', raw).tracks, merged.tracks);
+  // baked snapshot: same, whatever name _meta was baked with.
+  const baked = systemPlaylists();
+  assert.ok(!baked.some((p) => p.name === 'ozmos'
+    || p.id === 'sys:artist:ozmos'), 'no baked ozmos listing');
+  const legacy = findSystemPlaylist('sys:artist:ozmos');
+  assert.equal(legacy.id, 'sys:artist:ożmøs');
+  assert.equal(legacy.name, 'ożmøs');
+  assert.ok(legacy.tracks.length > 500, 'seed suno under ożmøs');
 });

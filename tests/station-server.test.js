@@ -402,10 +402,16 @@ test('queue adoption: next/prev/jump/playlist carry local queue', async () => {
   assert.deepStrictEqual(st.snapshot().queue.map((t) => t.track_id), before);
 });
 
-test('cleanTrack renames 888hgc -> hgc (oz dec 17)', () => {
+test('cleanTrack renames 888hgc -> hgc, ozmos -> ożmøs (oz dec 17/18)', () => {
   const { cleanTrack } = stationHandler._internals;
   assert.strictEqual(cleanTrack(
     { track_id: 'sc:h1', title: 'H1', artist: '888hgc' }).artist, 'hgc');
+  assert.strictEqual(cleanTrack(
+    { track_id: 'suno:981050a6-5a60-4a3f-9f2b-e8e70fd60a7b',
+      title: 'on the m00n', artist: 'ozmos' }).artist, 'ożmøs');
+  assert.strictEqual(cleanTrack(
+    { track_id: 'suno:8248d9a4-0013-46dc-a96f-3a462e35ea88',
+      title: 'on the m00n', artist: 'ożmøs' }).artist, 'ożmøs');
   assert.strictEqual(cleanTrack(
     { track_id: 'sc:m1', title: 'M1', artist: 'morbid' }).artist, 'morbid');
 });
