@@ -233,9 +233,20 @@ def main():
                 siblings = by_src[uniq_jobs[sc_id]]
                 if err:
                     for sib in siblings:
-                        failed.append((f"art {sib} "
-                                       f"({tracks[sib]['title']})", err))
-                        entries.pop(sib, None)
+                        # a prior manifest entry means art is
+                        # already staged + hosted (e.g. sibling
+                        # cover): keep it, don't lose the track
+                        # to a transient thumbnail 403.
+                        cached = manifest.get("tracks", {}).get(sib)
+                        if cached and os.path.exists(
+                                os.path.join(STAGING, sib + ".jpg")):
+                            entries[sib] = cached
+                            print(f"art {sib} fetch failed ({err}); "
+                                  "keeping cached manifest entry")
+                        else:
+                            failed.append((f"art {sib} "
+                                           f"({tracks[sib]['title']})", err))
+                            entries.pop(sib, None)
                 else:
                     import shutil
                     for sib in siblings:

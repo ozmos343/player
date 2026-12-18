@@ -103,7 +103,12 @@ test('soundcloud aggregates: mine vs other folks, accounts kept', () => {
   const byId = Object.fromEntries(lists.map((p) => [p.id, p]));
   const mine = byId['sys:sc-mine'].tracks;
   const others = byId['sys:sc-others'].tracks;
-  assert.equal(mine.length + others.length, 907, 'all soundcloud');
+  // dec 18, 2026 ingest: sweep 892 + err0r500 + its-yung-toast
+  // = 894 his, minus 1 broken upload (ozzmotik sounds from
+  // monday night, duration 0, no formats) = 893; others 280.
+  assert.equal(mine.length, 893, 'his soundcloud');
+  assert.equal(others.length, 280, 'other folks');
+  assert.equal(mine.length + others.length, 1173, 'all soundcloud');
   assert.equal(mine.filter((id) => others.includes(id)).length, 0);
   assert.ok(mine.length > 600 && others.length > 200);
   // eraser_pp4l is other folks; oztex is his.

@@ -340,7 +340,7 @@ test('soundcloud display names + art backfill (oz dec 18)', () => {
   // artist = actual account name (not slug), account = slug,
   // cover_url present for every track.
   const sc = tracks.filter((t) => t.source === 'soundcloud');
-  assert.equal(sc.length, 907);
+  assert.equal(sc.length, 1173);
   assert.ok(sc.every((t) => t.account), 'account slug on every sc track');
   assert.ok(sc.every((t) => t.cover_url
     && t.cover_url.includes('/soundcloud/covers/')),
@@ -355,7 +355,7 @@ test('soundcloud display names + art backfill (oz dec 18)', () => {
   // manifest agrees with the baked library
   const manifest = JSON.parse(fs.readFileSync(
     path.join(ROOT, 'soundcloud-meta.json'), 'utf8'));
-  assert.equal(Object.keys(manifest.tracks).length, 907);
+  assert.equal(Object.keys(manifest.tracks).length, 1173);
   assert.equal(Object.keys(manifest.accounts).length, 34);
   for (const [slug, e] of Object.entries(manifest.accounts)) {
     assert.equal(byAccount[slug], e.name, slug);

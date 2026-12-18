@@ -538,7 +538,8 @@ for e in added:
         "duration_ms": int(round(dur_s * 1000)),
         "audio_url": e["audio_url"],
         "source": e["source"],
-        "suno_group": None,
+        # pond-added suno is a published song, not a v4.5 original
+        "suno_group": "published" if e["source"] == "suno" else None,
         "permalink_url": e.get("origin_url") or e["audio_url"],
         "created_at": e.get("added_at"),
         "added": True,
@@ -568,7 +569,7 @@ sc = sorted([t for t in tracks if t["source"] == "soundcloud"],
 su_v45 = sorted(sorted([t for t in tracks if t.get("suno_group") == "v45-originals"],
                        key=lambda t: t["title"].lower()),
                 key=lambda t: t.get("created_at") or "", reverse=True)
-su_pub = sorted(sorted([t for t in tracks if t.get("suno_group") == "published"],
+su_pub = sorted(sorted([t for t in tracks if t.get("suno_group") == "published" and not t.get("added")],
                        key=lambda t: t["title"].lower()),
                 key=lambda t: t.get("created_at") or "", reverse=True)
 assert V45_N == len(su_v45), (V45_N, len(su_v45))

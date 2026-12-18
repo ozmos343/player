@@ -116,7 +116,7 @@ function transformAdded(e) {
     duration_ms: Math.round(durS * 1000),
     audio_url: e.audio_url,
     source: e.source,
-    suno_group: null,
+    suno_group: e.source === 'suno' ? 'published' : null,
     permalink_url: e.origin_url || e.audio_url,
     account: e.source === 'soundcloud'
       ? (String(e.origin_url || '').split('/')[3] || null) : null,
@@ -202,7 +202,7 @@ function assemble(seed, added) {
   const sc = all.filter((t) => t.source === 'soundcloud')
     .sort((a, b) => cmpStr(a.artist.toLowerCase(), b.artist.toLowerCase())
       || cmpStr(a.title.toLowerCase(), b.title.toLowerCase()));
-  const suGroup = (g) => all.filter((t) => t.suno_group === g)
+  const suGroup = (g) => all.filter((t) => t.suno_group === g && !t.added)
     .sort((a, b) => cmpStr(b.created_at || '', a.created_at || '')
       || cmpStr(a.title.toLowerCase(), b.title.toLowerCase()));
   const newest = (lst) => lst
@@ -444,7 +444,7 @@ function renderIndex(lib) {
     + `<div id="sc-artists">\n<ul class="artist-rows">\n${scRows}\n</ul>\n</div>\n</details>`);
   for (const [label, group] of [['suno — v45 originals', 'v45-originals'],
     ['suno — published', 'published']]) {
-    const lst = tracks.filter((t) => t.suno_group === group);
+    const lst = tracks.filter((t) => t.suno_group === group && !t.added);
     const items = lst.map((t) => trackLi(t, t.artist + ' suno', true)).join('\n');
     sections.push(`<details class="group" data-group="suno-${group}" id="suno-${group}">\n`
       + `<summary class="ghead">${label} <span class="count">(${plural(lst.length)})</span></summary>\n`
