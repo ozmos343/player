@@ -254,3 +254,17 @@ test('vercel.json rewrites the passkey urls to the router', () => {
   assert.equal(bySource['/api/player/auth/passkey/enroll/options'], '/api/player/router?route=passkey&sub=enroll-options');
   assert.equal(bySource['/api/player/auth/passkey/enroll'], '/api/player/router?route=passkey&sub=enroll');
 });
+
+test('auth/validate trades a minted oz token, rejects junk', async () => {
+  const login = await call('POST', '/player/auth', { passcode: 'test-pass' });
+  assert.equal(login.status, 200);
+  const ok = await call('POST', '/player/auth/validate',
+    { oztoken: login.json.token });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.ok, true);
+  const bad = await call('POST', '/player/auth/validate',
+    { oztoken: 'deadbeefdeadbeefdeadbeef' });
+  assert.equal(bad.status, 401);
+  const none = await call('POST', '/player/auth/validate', {});
+  assert.equal(none.status, 401);
+});

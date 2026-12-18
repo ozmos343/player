@@ -170,6 +170,9 @@ skips unsaved tracks with a toast instead of stalling.
 - POST /api/player/listen { track_id, listened_seconds } — log a listen-time delta
 - GET /api/player/stats?year=2026|all — totals, top tracks/artists, by day
 - POST /api/player/auth { passcode } — log a device in as oz (returns a 30-day token)
+- POST /api/player/auth/validate { oztoken } — 200 { ok } if the token is a
+  live oz session, else 401; sibling services (pond /add login) trade a
+  passkey-minted token for their own session through this
 - POST /api/player/auth/passkey/options — webauthn login options
   { challenge, rp_id, allow_credentials, timeout } (b64url)
 - POST /api/player/auth/passkey { credential_id, client_data_json,

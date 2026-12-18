@@ -15,6 +15,11 @@
 // stays as the fallback + the enrollment bootstrap.
 // responses: 200 { ok, token, expires_at } | 401 wrong passcode |
 // 503 oz login not configured (env var missing).
+//
+// POST /api/player/auth/validate { oztoken } -> 200 { ok } | 401.
+// sibling services (the pond /add login) trade a passkey-minted oz
+// token for their own session cookie through this; the token is
+// only ever checked, never echoed or logged.
 
 const lib = require('./_lib');
 
@@ -28,6 +33,15 @@ module.exports = async (req, res) => {
     body = await lib.readJson(req);
   } catch (e) {
     return lib.sendError(res, e.status || 400, 'invalid json');
+  }
+  const sub = (req.query && req.query.sub)
+    || (String(req.url || '').split('?')[0].endsWith('/validate')
+      ? 'validate' : '');
+  if (sub === 'validate') {
+    const ok = await lib.validateOzToken(body.oztoken || body.token);
+    return ok
+      ? lib.sendJson(res, 200, { ok: true })
+      : lib.sendError(res, 401, 'oz login required');
   }
   const verdict = lib.checkPasscode(body.passcode);
   if (verdict === 'unconfigured') return lib.sendError(res, 503, 'oz login not configured');

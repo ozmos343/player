@@ -145,6 +145,7 @@ async function route(req, res) {
   // passkey (dec 17, 2026): /player/auth/passkey[/options|/enroll[/options]]
   // — the handler reads the sub-route off the pathname.
   if (name === 'auth' && seg[2] === 'passkey') return HANDLERS.passkey(req, res);
+  if (name === 'auth' && seg[2] === 'validate') return HANDLERS.auth(req, res);
   // radio (dec 16 2026): /player/radio.pls + /player/radio.mp3 —
   // the handler sniffs the pathname; long-lived stream, see
   // api/player/_radio.js + docs/radio-stream.md.
