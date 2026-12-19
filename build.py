@@ -376,6 +376,16 @@ suno_pub = [s for s in suno_raw if s.get("visibility") == "public"]
 assert suno_pub, "no public suno tracks"
 
 suno_files = load_suno_files()
+# a newly-public suno song whose mp3 has not been uploaded to the
+# seed lists yet must not crash every player build (dec 19 2026:
+# "cat industrial" went public, explorer data refreshed, assert
+# blocked all deploys). skip it by name — it enters the library
+# through the pond-added path or the next seed upload.
+_no_file = [s for s in suno_pub if s["id"] not in suno_files]
+if _no_file:
+    print("suno public without uploaded seed file, skipped: "
+          + ", ".join(f'{s["title"]} [{s["id"]}]' for s in _no_file))
+    suno_pub = [s for s in suno_pub if s["id"] in suno_files]
 assert len(suno_files) == len(suno_pub), len(suno_files)
 
 # [v5.5] remasters of v4.5 originals are not needed (oz, dec 16
