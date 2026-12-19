@@ -4,16 +4,17 @@
 // public, no auth (read-only rollup of the public play log).
 // returns { ok, year, total_plays, total_seconds, distinct_tracks,
 //   top_tracks[], top_artists[], by_source{}, by_day[], shared{} }.
-// the top-level rollup is PERSONAL only. an event is a visitor when
-// it carries via:'share' (a session that started on a direct link —
-// /listen/, /playlist/, /track/, ?playing=) OR a fingerprint sid
-// with no valid oz token (a browser that isn't logged in as oz). an
-// event is personal when it carries a valid oz token (stored as
-// oz:true — the token itself is never stored) or when it has no
-// identity fields at all (legacy pre-identity events — the whole
-// pre-share log stays personal, no migration). via:'share' wins over
-// an oz token: a listen through a share link is a visitor listen even
-// on a device logged in as oz. visitor events are rolled up
+// the top-level rollup is PERSONAL only. login identity decides
+// (oz dec 19 2026, undoing the play-url segregation): an event
+// with a valid oz token (stored as oz:true — the token itself is
+// never stored) is personal no matter which url the session
+// entered on, so historical via:'share' + oz:true events count
+// personal too. an event is a visitor only with no oz token:
+// via:'share' (a session that started on a direct link —
+// /listen/, /playlist/, /track/, ?playing=) or a fingerprint sid
+// (a browser that isn't logged in as oz). no identity fields at
+// all stays personal (legacy pre-identity events — the whole
+// pre-share log, no migration). visitor events are rolled up
 // separately under `shared`, with the same shape (total_plays,
 // total_seconds, distinct_tracks, top_tracks, top_artists, by_source,
 // by_day), so the data isn't lost.
@@ -95,12 +96,13 @@ module.exports = async (req, res) => {
 
   // visitor events are split off before the rollup: the top-level
   // numbers stay oz's personal stats, and the visitor segment is
-  // reported separately so the data isn't lost. a visitor is a
-  // via:'share' event, or a fingerprint-only event (a sid with no
-  // valid oz token). an oz-token event and a legacy no-identity event
-  // are both personal.
-  const isVisitor = (ev) => ev.via === 'share'
-    || (typeof ev.sid === 'string' && ev.sid !== '' && !ev.oz);
+  // reported separately so the data isn't lost. identity first:
+  // oz:true is always personal (even via:'share' — the entry url
+  // no longer segregates a logged-in listen); a visitor is a
+  // via:'share' or fingerprint-sid event with no oz token; a
+  // legacy no-identity event is personal.
+  const isVisitor = (ev) => !ev.oz && (ev.via === 'share'
+    || (typeof ev.sid === 'string' && ev.sid !== ''));
   const personal = events.filter((ev) => !isVisitor(ev));
   const shared = events.filter(isVisitor);
   const p = rollup(personal);
@@ -121,4 +123,4 @@ module.exports = async (req, res) => {
   });
 };
 
-module.exports._internals = { rollup };
+module.exports._internals = { rollup, isVisitor: (ev) => !ev.oz && (ev.via === 'share' || (typeof ev.sid === 'string' && ev.sid !== '')) };

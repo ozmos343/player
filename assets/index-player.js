@@ -451,11 +451,24 @@
     nbQpos.textContent = (queuePos + 1) + ' / ' + queue.length;
     nbQpos.hidden = false;
   }
+  // play() with the rejection surfaced, never swallowed: a first
+  // tap that the browser blocks (autoplay policy, interrupted
+  // load) used to read as a dead play button — no sound, no
+  // message (malcom dec 19 2026). icons resync from the element.
+  function playDeck() {
+    var p;
+    try { p = audio.play(); } catch (e) { p = Promise.reject(e); }
+    if (p && p.catch) p.catch(function () {
+      updatePlayIcons();
+      showToast('play was blocked — tap play again');
+    });
+    return p;
+  }
   function toggle() {
     if (!currentId) return;
     if (audio.paused) {
       if (window.PlayerAudio) window.PlayerAudio.ensureDeck(audio, 'play toggle');
-      audio.play().catch(function () {});
+      playDeck();
     } else {
       cancelFade(); // pausing mid-fade ends the fade, incoming stays
       audio.pause();
@@ -471,19 +484,19 @@
   }
 
   // ---- shared-session flag -------------------------------------------
-  // entry-based: there is no login on play events, so the url you came
-  // in on is the only honest signal. a session that starts on a direct
-  // link (/listen/, /playlist/, /track/, or ?playing=<id>) is a visitor
-  // session: its play events and listen deltas carry via:'share' and
-  // stay out of oz's personal stats (the server splits them into a
-  // separate `shared` segment). the flag lives in memory for the
-  // session — it survives spa navigation from a share page into the
-  // library — and in sessionStorage as belt-and-braces for a refresh.
-  // a session never flips from shared to personal mid-way; a fresh
-  // load of / in a new tab starts personal.
-  // tradeoff, by design: if oz himself opens his own share link and
-  // listens, that listen lands in the shared bucket, not his personal
-  // stats. listening via the library always counts as personal.
+  // entry-based visitor signal, subordinate to login identity
+  // (oz dec 19 2026: undo the play-url segregation — who is logged
+  // in decides whose listen it is, not which url they came in on).
+  // a session that starts on a direct link (/listen/, /playlist/,
+  // /track/, or ?playing=<id>) carries via:'share' on its play
+  // events and listen deltas ONLY while no oz token is held: a
+  // visitor through a share link stays in the server's `shared`
+  // segment, but oz opening his own share link on a logged-in
+  // device counts personal, and logging in mid-session flips
+  // later events personal too. the flag lives in memory for the
+  // session — it survives spa navigation from a share page into
+  // the library — and in sessionStorage as belt-and-braces for a
+  // refresh; eventVia() re-checks the token at record time.
   var SHARED_KEY = 'player:viaShare';
   var viaShare = false;
   try {
@@ -497,6 +510,12 @@
     if (viaShare) {
       try { window.sessionStorage.setItem(SHARED_KEY, '1'); } catch (e) { /* private mode */ }
     }
+  }
+  // the via stamped on an event right now: share-entry AND not
+  // logged in as oz. ozToken is a hoisted function declaration
+  // below, so calling it here is safe.
+  function eventVia() {
+    return viaShare && !ozToken() ? 'share' : undefined;
   }
 
   // ---- identity (fingerprint + oz login) ---------------------------
@@ -655,7 +674,7 @@
       var lt = tracks[currentId];
       window.PlayerEvents.record({
         type: 'listen', track_id: currentId, listened_seconds: delta,
-        via: viaShare ? 'share' : undefined,
+        via: eventVia(),
         title: lt && lt.local ? lt.title : undefined,
         artist: lt && lt.local ? lt.artist : undefined,
       });
@@ -672,7 +691,7 @@
       var pt = tracks[currentId];
       window.PlayerEvents.record({
         type: 'play', track_id: currentId, listened_seconds: delta,
-        via: viaShare ? 'share' : undefined,
+        via: eventVia(),
         title: pt && pt.local ? pt.title : undefined,
         artist: pt && pt.local ? pt.artist : undefined,
       });
@@ -954,7 +973,7 @@
         renderFS();
         postNowPlaying(false);
         postLaPlayaState();
-        audio.play().catch(function () {});
+        playDeck();
         if (window.PlayerAudio.fade(outgoing, incoming, xf.secs)) {
           fading = { outEl: outgoing, timer: setTimeout(function () {
             fading = null;
@@ -991,7 +1010,7 @@
     renderFS();
     postNowPlaying(false);
     postLaPlayaState();
-    if (autoplay) audio.play().catch(function () {});
+    if (autoplay) playDeck();
   }
   // the "view" a tapped track sits in: the list its row belongs to —
   // a section group, an artist page, the files list, a playlist, or an
@@ -1724,7 +1743,7 @@
       return;
     }
     if (currentId) {
-      if (audio.paused) audio.play().catch(function () {});
+      if (audio.paused) playDeck();
     } else if (queuePos >= 0 && queue[queuePos]) {
       loadTrack(queue[queuePos], true);
     }
@@ -1794,6 +1813,11 @@
     }
     radioRender();
     radioPollNow();
+    if (stationState && (stationState.phase === 'paused' ||
+        stationState.phase === 'off-air')) {
+      showToast('station is ' + stationState.phase +
+        ' — the stream is silence until oz plays; tap a track to listen direct');
+    }
   }
   function radioApplyStation(state) {
     if (!radioEls || !state) return;
@@ -1804,8 +1828,14 @@
     // (added to the queue if absent), station queue as tail,
     // history preserved. currentId/audio untouched: the stream
     // element is the sound, this is state/display only.
-    if (radioMode === 'stream' && window.Station &&
-        Station.mirrorQueue) {
+    // mirror only while actually listening to / controlling the
+    // station: a visitor who landed on a /listen/ share page in
+    // default stream mode has not joined the stream, and the
+    // mirror moving queuePos onto the station's track under the
+    // overlay made first play act on the wrong queue state
+    // (malcom, dec 19 2026: broken until back, then play).
+    if (radioMode === 'stream' && (radioPlaying || stationControl()) &&
+        window.Station && Station.mirrorQueue) {
       var mirror = Station.mirrorQueue(queue, queuePos, state);
       if (mirror.changed) {
         (mirror.added || []).forEach(function (t) {
@@ -4706,16 +4736,25 @@
   // the stylesheet, so this works despite .menu-btn's display:flex.
   // called at load and from afterSwap, so it tracks both direct
   // loads and spa navigation.
-  function applyHeaderForPage() {
-    // every spa shell page now bakes the full header cluster (a
-    // plain-header entry page used to strand later pages iconless,
-    // dec 13 2026); filter+select hide where there is no track
-    // list to filter or select: settings, recaps, now.
+  // views with no track list of their own. the top search/select
+  // buttons used to hide here (settings, recaps, now), which read
+  // as missing chrome (oz dec 19 2026) — they stay visible on
+  // every view now, and tapping one routes to the library and
+  // opens the filter / select mode there (pendingHeaderAction,
+  // applied at the end of afterSwap).
+  function noTrackListView() {
     var path = window.location.pathname || '';
-    var noList = path.indexOf('/settings/') === 0 ||
+    return path.indexOf('/settings/') === 0 ||
       path.indexOf('/recaps/') === 0 || path.indexOf('/now/') === 0;
-    if (filterBtn) filterBtn.hidden = noList;
-    if (selToggle) selToggle.hidden = noList;
+  }
+  var pendingHeaderAction = null; // 'filter' | 'select'
+  function applyHeaderForPage() {
+    if (filterBtn) filterBtn.hidden = false;
+    if (selToggle) selToggle.hidden = false;
+  }
+  function headerActionFromNoList(action) {
+    pendingHeaderAction = action;
+    spaNavigate('/', true);
   }
   // artist/album pages get a download-all for the list on the page
   // (group download where the ui already groups; the index groups
@@ -4769,6 +4808,7 @@
   // multi-select bar
   if (selToggle) selToggle.addEventListener('click', function () {
     if (selecting) exitSelect();
+    else if (noTrackListView()) headerActionFromNoList('select');
     else enterSelect();
   });
   // header filter button: reveal the (hidden) filter input and focus
@@ -4776,10 +4816,9 @@
   // in the keydown listener below calls this too.)
   function toggleFilter() {
     closeMenus();
-    // the filter button hides on pages with no track list (settings),
-    // and the shortcut / remote command go through here too — so a
-    // hidden button means the filter stays shut there as well.
-    if (filterBtn && filterBtn.hidden) return;
+    // no track list on this view (settings/recaps/now): the
+    // search button routes to the library and opens there.
+    if (noTrackListView()) { headerActionFromNoList('filter'); return; }
     if (!filterWrap || !filterInput) return;
     if (filterWrap.hidden) {
       filterWrap.hidden = false;
@@ -4799,7 +4838,9 @@
   // "select multiple" still enters with the one long-pressed track.
   if (moreSelect) moreSelect.addEventListener('click', function () {
     closeMenus();
-    if (!selecting) enterSelect();
+    if (selecting) return;
+    if (noTrackListView()) headerActionFromNoList('select');
+    else enterSelect();
   });
   if (selAll) selAll.addEventListener('click', function () {
     if (!selecting) enterSelect();
@@ -5060,6 +5101,12 @@
     lastSpaPath = window.location.pathname;
     if (window.location.hash === '#queue') openSheet();
     restoreViewState(true);
+    if (pendingHeaderAction) {
+      var pending = pendingHeaderAction;
+      pendingHeaderAction = null;
+      if (pending === 'filter') toggleFilter();
+      else if (pending === 'select' && !selecting) enterSelect();
+    }
   }
   function spaNavigate(url, push, fromPath) {
     // remember where we were — groups, expanded artists, scroll —

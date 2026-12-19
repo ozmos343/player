@@ -226,7 +226,10 @@ test('mirror wiring: stream-only, registry synthesis, sheet render', () => {
   const src = fs.readFileSync(
     path.join(__dirname, '..', 'assets/index-player.js'), 'utf8');
   assert.match(src, /Station\.mirrorQueue\(queue, queuePos, state\)/);
-  assert.match(src, /radioMode === 'stream' && window\.Station/);
+  // mirror only while listening to / controlling the station —
+  // a visitor share-page landing must not get its queue hijacked
+  // before first play (malcom dec 19 2026)
+  assert.match(src, /radioMode === 'stream' && \(radioPlaying \|\| stationControl\(\)\)/);
   assert.match(src, /source: 'station'/);
 });
 

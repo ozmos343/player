@@ -1938,6 +1938,7 @@ settings_html = head("settings — la.playa", "tap behaviour and full-screen pla
 {site_header(with_more=True)}
 {filter_input()}
 <div id="spa-content">
+<p><a href="/">&larr; back to main</a></p>
 <h1>settings<span class="accent">_</span></h1>
 <p class="sub">saved on this device — they apply on the library and artist pages.</p>
 {settings_markup()}
